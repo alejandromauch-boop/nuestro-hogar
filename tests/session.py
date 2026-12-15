@@ -32,7 +32,7 @@ with sync_playwright() as pw:
         session=dict(access_token=token,refresh_token='fixture',expires_at=exp,user={'id':'a','factors':[]})
         page.evaluate("s=>localStorage.setItem(sessionKey,JSON.stringify(s))",session)
         page.reload()
-        page.get_by_text('Comenzar' if level=='aal1' else 'Bienvenidos').wait_for()
+        page.get_by_text('Bienvenidos').wait_for()
     page.close()
     page=ctx.new_page()
     page.goto('https://home.test/')

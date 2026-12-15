@@ -2,7 +2,7 @@ const sessionKey="nuestro-hogar-v06-auth"
 const db = supabase.createClient('https://jvwstyprppvqdddhknnr.supabase.co', 'sb_publishable_ub3yyQv3uHY1rw2dZ-S5ww_Tvweqevl', {
   auth: {storageKey:sessionKey, persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}
 })
-let home, uid, factor, timer, busy=false, generation=0, localKey, simKey
+let home, uid, timer, busy=false, generation=0, localKey, simKey
 const unwrap = ({data,error}) => { if(error) throw error; return data }
 const author = id => id===uid ? 'Vos' : 'Otro integrante'
 let leaving=false
@@ -34,7 +34,7 @@ async function restore(){
   access.textContent='Comprobando sesión…'
   try{
     const {session}=unwrap(await db.auth.getSession())
-    if(!session || unwrap(await db.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel!=='aal2'){
+    if(!session){
       access.innerHTML=welcome
       return
     }
@@ -61,45 +61,10 @@ async function authenticate(e){
     const {user}=unwrap(await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}))
     $('password').value=''
     uid=user.id
-    const {totp,all}=unwrap(await db.auth.mfa.listFactors())
-    factor=totp[0]
-    if(!factor){
-      for(const f of all.filter(f=>f.factor_type==='totp' && f.status==='unverified'))
-        unwrap(await db.auth.mfa.unenroll({factorId:f.id}))
-      factor=unwrap(await db.auth.mfa.enroll({factorType:'totp',issuer:'Nuestro Hogar'}))
-    }
-    $('access').innerHTML=`<div id="setup" hidden><p>Escaneá el QR con tu autenticador o ingresá esta clave manualmente. No la compartas.</p>
-      <img width="180" alt="QR de configuración"><code style="display:block;overflow-wrap:anywhere"></code></div>
-      <form onsubmit="verify(event)"><label>Código de tu autenticador<input id="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
-      <button>Verificar</button></form><p role="alert" id="error"></p><button class="muted" onclick="logout()">Salir</button>`
-    if(factor.totp){
-      $('setup').hidden=false
-      $('setup').querySelector('img').src=factor.totp.qr_code
-      $('setup').querySelector('code').textContent=factor.totp.secret
-    }
-    factor=factor.id
-  }catch{
-    $('error').textContent='No pudimos iniciar sesión. Revisá tus datos, la conexión y la configuración TOTP.'
-  }finally{button.disabled=false}
-}
-async function verify(e){
-  e.preventDefault()
-  e.submitter.disabled=true
-  try{
-    if(!home){
-      const aal=unwrap(await db.auth.mfa.getAuthenticatorAssuranceLevel())
-      if(aal.currentLevel!=='aal2')
-        unwrap(await db.auth.mfa.challengeAndVerify({factorId:factor,code:$('code').value}))
-      $('setup').replaceChildren()
-      $('code').required=false
-      $('code').value=''
-      e.submitter.textContent='Reintentar conexión'
-    }
     await openHome()
   }catch{
-    $('error').textContent= $('code').required?'No se verificó el código. Probá con uno nuevo.':'No se pudo abrir el hogar. Revisá el acceso y la conexión.'
-    e.submitter.disabled=false
-  }
+    $('error').textContent='No pudimos abrir el hogar. Revisá tu correo, contraseña y conexión.'
+  }finally{button.disabled=false}
 }
 
 async function openHome(){

@@ -5,10 +5,8 @@ with sync_playwright() as pw:
  p.set_default_timeout(2500)
  p.on('pageerror',lambda e:print(e))
  p.goto('http://127.0.0.1:8123/')
- print(p.evaluate('typeof db.auth.mfa.challengeAndVerify'))
  p.evaluate("""()=>{
  db.auth.signInWithPassword=async()=>({data:{user:{id:'a'}}})
- Object.assign(db.auth.mfa,{listFactors:async()=>({data:{all:[],totp:[{id:'t'}]}}),getAuthenticatorAssuranceLevel:async()=>({data:{currentLevel:'aal1'}}),challengeAndVerify:async()=>({data:{}})})
  }""")
  rows=[]
  def api(r):
@@ -21,7 +19,7 @@ with sync_playwright() as pw:
  click=lambda t:p.get_by_text(t,exact=True).first.click()
  click('Comenzar')
  p.fill('#email','a@example.org');p.fill('#password','fake');click('Iniciar sesión')
- p.fill('#code','123456');click('Verificar');click('Movimientos')
+ click('Movimientos')
  p.fill('#amount','123');click('Registrar');click('Editar')
  p.fill('#amount','234');click('Guardar cambios');p.wait_for_function("data.moves[0].amount===234")
  p.on('dialog',lambda d:d.accept())
