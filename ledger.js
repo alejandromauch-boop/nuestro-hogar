@@ -4,7 +4,7 @@ const db = supabase.createClient('https://jvwstyprppvqdddhknnr.supabase.co', 'sb
 })
 let home, uid, timer, busy=false, generation=0, localKey, simKey
 const unwrap = ({data,error}) => { if(error) throw error; return data }
-const author = (id,source) => id==null ? (source?.startsWith('Excel: GASTOS DIARIOS ') ? 'Excel' : 'Sin identificar') : id===uid ? 'Vos' : 'Otro integrante'
+const author = (id,source) => id==null ? (source?.startsWith('Excel: ') ? 'Excel' : 'Sin identificar') : id===uid ? 'Vos' : 'Otro integrante'
 let leaving=false
 function leave(){
   try{localStorage.removeItem(sessionKey)}catch{}
@@ -71,7 +71,11 @@ async function openHome(){
   home=unwrap(await db.from('household_members').select('household_id').eq('user_id',uid).single()).household_id
   localKey='hogar-fixed-'+uid
   simKey='hogar-sim-'+uid
-  try{data.fixed=JSON.parse(localStorage.getItem(localKey))??data.fixed}catch{persistent=false}
+  try{
+    const fixed=JSON.parse(localStorage.getItem(localKey))??[]
+    data.fixed=fixed.filter(x=>!(x.id===3 && x.name==='Alquiler' && x.amount===30000)
+      && !(x.id===4 && x.name==='Servicios' && x.amount===10000))
+  }catch{persistent=false}
   await refresh()
   go(0)
   timer=setInterval(poll,8000)
@@ -87,17 +91,20 @@ async function refresh(){
   const version=++generation
   const rows=[]
   for(;;){
-    const batch=unwrap(await db.from('movements').select('id,created_by,description,amount,direction,category,occurred_on,revision')
+    const batch=unwrap(await db.from('movements').select('id,created_by,description,protected,amount,direction,category,occurred_on,revision')
       .eq('household_id',home).eq('currency','ARS').eq('archived',false)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(rows.length,rows.length+499))
     if(version!==generation) return
     rows.push(...batch)
     if(batch.length<500) break
   }
-  const moves=rows.map(r=>({id:r.id,revision:r.revision,person:author(r.created_by,r.description),
+  const moves=rows.map(r=>({id:r.id,protected:!!r.protected,
+    label:r.description?.startsWith('Excel: ') ? r.description.split(' · ')[1] : '',
+    revision:r.revision,person:author(r.created_by,r.description),
     amount:Number(r.amount),type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
     data.moves=moves
+    if($('paidList')) $('paidList').innerHTML=paidHTML()
     if(page===1) $('history').innerHTML=historyHTML()
     if(page===0||page===4) render()
   }
@@ -121,7 +128,7 @@ function record(e){
   e.preventDefault()
   kind=$('type').value
   const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
-    category:$('cat').value,occurred_on:$('date').value}
+    protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,occurred_on:$('date').value}
   writeMove(values,edit,editingRevision)
 }
 function removeMove(id){
@@ -139,6 +146,7 @@ async function writeMove(values,id,revision){
       : table.insert({...values,household_id:home,currency:'ARS'})
     const result=unwrap(await request.select('id').maybeSingle())
     if(!result) alert('El movimiento cambió en otro dispositivo. Revisá el historial antes de volver a editar.')
+    if($('paidList')) $('paidList').innerHTML=paidHTML()
     if(page===1) go(1)
     statusMessage('Actualizando historial…')
   }catch{
@@ -147,4 +155,18 @@ async function writeMove(values,id,revision){
     try{await refresh()}catch{statusMessage('Historial pendiente de actualización.')}
     busy=false
   }
+}
+
+function paidHTML(){
+  const paid=data.moves.filter(x=>x.protected && x.type==='Gasto')
+  if(!paid.length) return ''
+  const months=[...new Set(paid.map(x=>x.date.slice(0,7)))].sort().reverse()
+  return months.map(month=>{
+    const rows=paid.filter(x=>x.date.startsWith(month)).sort((a,b)=>b.date.localeCompare(a.date))
+    const title=new Date(month+'-01T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'})
+    return `<article><strong>Protegidos pagados · ${esc(title)}</strong>
+      <h2>${fmt(rows.reduce((s,x)=>s+x.amount,0))}</h2>
+      ${rows.map(x=>`<p class="line"><span>${esc(x.label||x.cat)}<br><small>Pagado · ${esc(x.date.split('-').reverse().join('/'))}</small></span><strong>${fmt(x.amount)}</strong></p>`).join('')}
+      <small>Ya incluidos en los egresos del hogar.</small></article>`
+  }).join('')
 }
