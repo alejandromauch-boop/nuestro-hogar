@@ -4,7 +4,7 @@ const db = supabase.createClient('https://jvwstyprppvqdddhknnr.supabase.co', 'sb
 })
 let home, uid, timer, busy=false, generation=0, localKey, simKey
 const unwrap = ({data,error}) => { if(error) throw error; return data }
-const author = id => id===uid ? 'Vos' : 'Otro integrante'
+const author = (id,source) => id==null ? (source?.startsWith('Excel: GASTOS DIARIOS ') ? 'Excel' : 'Sin identificar') : id===uid ? 'Vos' : 'Otro integrante'
 let leaving=false
 function leave(){
   try{localStorage.removeItem(sessionKey)}catch{}
@@ -87,14 +87,14 @@ async function refresh(){
   const version=++generation
   const rows=[]
   for(;;){
-    const batch=unwrap(await db.from('movements').select('id,created_by,amount,direction,category,occurred_on,revision')
+    const batch=unwrap(await db.from('movements').select('id,created_by,description,amount,direction,category,occurred_on,revision')
       .eq('household_id',home).eq('currency','ARS').eq('archived',false)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(rows.length,rows.length+499))
     if(version!==generation) return
     rows.push(...batch)
     if(batch.length<500) break
   }
-  const moves=rows.map(r=>({id:r.id,revision:r.revision,person:author(r.created_by),
+  const moves=rows.map(r=>({id:r.id,revision:r.revision,person:author(r.created_by,r.description),
     amount:Number(r.amount),type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
     data.moves=moves
