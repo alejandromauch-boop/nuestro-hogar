@@ -1,16 +1,50 @@
+const sessionKey="nuestro-hogar-v06-auth"
 const db = supabase.createClient('https://jvwstyprppvqdddhknnr.supabase.co', 'sb_publishable_ub3yyQv3uHY1rw2dZ-S5ww_Tvweqevl', {
-  auth: {persistSession:false, detectSessionInUrl:false}
+  auth: {storageKey:sessionKey, persistSession:true, autoRefreshToken:true, detectSessionInUrl:false}
 })
 let home, uid, factor, timer, busy=false, generation=0, localKey, simKey
 const unwrap = ({data,error}) => { if(error) throw error; return data }
 const author = id => id===uid ? 'Vos' : 'Otro integrante'
+let leaving=false
+function leave(){
+  try{localStorage.removeItem(sessionKey)}catch{}
+  location.replace('./index.html')
+}
 function logout(){
+  leaving=true
+  clearInterval(timer)
   document.body.replaceChildren()
-  db.auth.signOut({scope:'local'}).finally(()=>location.replace('./index.html'))
-  setTimeout(()=>location.replace('./index.html'),2000)
+  const fallback=setTimeout(leave,3000)
+  db.auth.signOut({scope:'local'}).finally(()=>{
+    clearTimeout(fallback)
+    leave()
+  })
 }
 addEventListener('pageshow', e=>{if(e.persisted) location.reload()})
-db.auth.onAuthStateChange(event=>{if(event==='SIGNED_OUT') location.reload()})
+db.auth.onAuthStateChange((event,session)=>{
+  if(!leaving && (event==='SIGNED_OUT' || (uid && session && session.user.id!==uid))){
+    document.body.replaceChildren()
+    location.reload()
+  }
+})
+
+async function restore(){
+  const access=$('access')
+  const welcome=access.innerHTML
+  access.textContent='Comprobando sesión…'
+  try{
+    const {session}=unwrap(await db.auth.getSession())
+    if(!session || unwrap(await db.auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel!=='aal2'){
+      access.innerHTML=welcome
+      return
+    }
+    uid=session.user.id
+    await openHome()
+  }catch{
+    access.innerHTML='<p>No se pudo comprobar la sesión. Revisá tu conexión.</p><button onclick="location.reload()">Reintentar</button><button class="muted" onclick="logout()">Cerrar sesión</button>'
+  }
+}
+document.addEventListener('DOMContentLoaded',restore,{once:true})
 
 function login(){
   $('access').innerHTML = `<form onsubmit="authenticate(event)">
@@ -60,19 +94,23 @@ async function verify(e){
       $('code').required=false
       $('code').value=''
       e.submitter.textContent='Reintentar conexión'
-      home=unwrap(await db.from('household_members').select('household_id').eq('user_id',uid).single()).household_id
-      localKey='hogar-fixed-'+uid
-      simKey='hogar-sim-'+uid
-      try{data.fixed=JSON.parse(localStorage.getItem(localKey))??data.fixed}catch{persistent=false}
     }
-    await refresh()
-    go(0)
-    timer=setInterval(poll,8000)
-    document.addEventListener('visibilitychange',poll)
+    await openHome()
   }catch{
     $('error').textContent= $('code').required?'No se verificó el código. Probá con uno nuevo.':'No se pudo abrir el hogar. Revisá el acceso y la conexión.'
     e.submitter.disabled=false
   }
+}
+
+async function openHome(){
+  home=unwrap(await db.from('household_members').select('household_id').eq('user_id',uid).single()).household_id
+  localKey='hogar-fixed-'+uid
+  simKey='hogar-sim-'+uid
+  try{data.fixed=JSON.parse(localStorage.getItem(localKey))??data.fixed}catch{persistent=false}
+  await refresh()
+  go(0)
+  timer=setInterval(poll,8000)
+  document.addEventListener('visibilitychange',poll)
 }
 
 let statusText='Movimientos sincronizados'

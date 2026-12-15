@@ -4,7 +4,7 @@ Publicar la raíz de development-v0.6 en un origen HTTPS de prueba separado de p
 
 La migración shared_ledger_totp ya se aplicó en el proyecto indicado. No volver a ejecutarla. Las ocho tablas requieren AAL2 y método totp. Mantener las dos membresías existentes bajo administración exclusiva, sin altas públicas. En Authentication → Multi-Factor Authentication verificar que TOTP permita inscripción y verificación. Conservar acceso al autenticador para futuros ingresos.
 
-Cada integrante entra con su correo y contraseña. En el primer acceso, agregar la clave manualmente en el autenticador del mismo teléfono o escanear el QR desde otra pantalla. Ingresar el código de seis cifras. La sesión solo dura mientras siga abierta la página. Al recargar hay que volver a ingresar. Configuración permite salir.
+Cada integrante entra con su correo y contraseña. En el primer acceso, agregar la clave manualmente en el autenticador del mismo teléfono o escanear el QR desde otra pantalla. Ingresar el código de seis cifras. La sesión se conserva en este dispositivo y se renueva mientras Supabase lo permita. Al volver se comprueban el segundo factor y la membresía. En un dispositivo compartido, cerrá la sesión al terminar. Configuración permite salir.
 
 ## Prueba en dos teléfonos
 
