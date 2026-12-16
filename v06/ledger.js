@@ -50,24 +50,7 @@ function login(){
   $('access').innerHTML = `<form onsubmit="authenticate(event)">
     <label>Correo electrónico<input id="email" type="email" autocomplete="username" required></label>
     <label>Contraseña<input id="password" type="password" autocomplete="current-password" required></label>
-    <button>Iniciar sesión</button></form><button class="muted" onclick="register()">Crear usuario</button><p id="error" role="alert"></p>`
-}
-function register(){
-  $('access').innerHTML = `<form onsubmit="createAccount(event)">
-    <label>Correo electrónico<input id="email" type="email" autocomplete="email" required></label>
-    <label>Contraseña (mínimo 8 caracteres)<input id="password" type="password" minlength="8" autocomplete="new-password" required></label>
-    <button>Crear cuenta</button></form><button class="muted" onclick="login()">Ya tengo usuario</button><p id="error" role="alert"></p>`
-}
-async function createAccount(e){
-  e.preventDefault();const button=e.submitter;button.disabled=true;$('error').textContent=''
-  try{
-    const {data,error}=await db.auth.signUp({email:$('email').value.trim(),password:$('password').value})
-    if(error) throw error
-    $('password').value=''
-    $('error').textContent=data.session?'Cuenta creada. Abriendo el hogar…':'Cuenta creada. Revisá tu correo para confirmar la dirección y luego iniciá sesión.'
-    if(data.session){uid=data.user.id;await openHome()}
-  }catch(err){$('error').textContent='No se pudo crear la cuenta. Puede que el correo ya esté registrado o que haya un problema de conexión.'}
-  finally{button.disabled=false}
+    <button>Iniciar sesión</button></form><p id="error" role="alert"></p>`
 }
 async function authenticate(e){
   e.preventDefault()
