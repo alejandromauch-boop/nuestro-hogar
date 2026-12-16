@@ -20,3 +20,32 @@ Este requerimiento complementa el alcance de autenticación, segundo factor obli
 
 ## Estado
 Requerimiento actualizado según la definición funcional más reciente. Todavía no implementado ni validado en la interfaz.
+
+
+## Importación de la planilla familiar 2026
+
+Fuente recibida: `Planilla2026_actualizada(1).xlsx`. Contiene pestañas de diciembre de 2025, enero a diciembre de 2026 y gastos diarios.
+
+### Tratamiento de consumos de tarjeta (TC)
+- Cada consumo marcado `TC` se registra como gasto en la fecha/mes del consumo, con medio de pago tarjeta y referencia a la tarjeta cuando esté disponible.
+- Los consumos TC deben quedar diferenciados de débitos bancarios y pagos en efectivo.
+- El resumen de tarjeta representa la deuda consolidada de esos consumos; no se vuelve a contabilizar como un segundo gasto.
+- El pago del resumen se registra como cancelación de deuda/flujo de fondos, vinculado al resumen o cuenta de tarjeta, sin duplicar el gasto original.
+- Los importes sin dato, conceptos sin fecha y estados ambiguos deben conservarse como pendientes de completar; no inferir importes ni fechas.
+- Los consumos de meses anteriores permanecen en su mes original, aunque el resumen se pague en un mes posterior.
+
+### Estructura de importación
+1. Historial: conservar un resumen por mes de diciembre 2025 a noviembre 2026, con ingresos y gastos desglosados por los rubros que la planilla permita reconstruir.
+2. Diciembre 2026: registrar individualmente ingresos, compromisos fijos, gastos del hogar y ocasionales, incluyendo monto previsto, monto pagado, fecha, saldo y estado.
+3. Gastos diarios: importar los movimientos individuales con su fecha y categoría, sin duplicar los subtotales calculados en la misma pestaña.
+4. Conciliación: comparar subtotales importados con los totales de cada hoja y señalar diferencias antes de confirmar la carga.
+
+### Seguridad y calidad de datos
+- No subir importes, nombres de proveedores, deudas ni movimientos reales a archivos públicos del repositorio.
+- No cargar información real en la aplicación publicada de demostración/local.
+- La importación real se realizará únicamente en tablas privadas del hogar en Supabase, con autenticación y políticas de acceso verificadas para los dos usuarios.
+- Las pruebas previas utilizarán datos ficticios.
+- La importación debe ser idempotente para evitar duplicados al repetirla.
+
+## Estado de importación
+Criterio TC confirmado por el usuario. La importación todavía no se ejecutó; pendiente de preparar y conciliar el lote y de confirmar que la aplicación segura puede leer los datos reales.
