@@ -49,3 +49,22 @@ Fuente recibida: `Planilla2026_actualizada(1).xlsx`. Contiene pestañas de dicie
 
 ## Estado de importación
 Criterio TC confirmado por el usuario. La importación todavía no se ejecutó; pendiente de preparar y conciliar el lote y de confirmar que la aplicación segura puede leer los datos reales.
+
+
+## Acceso de usuarios — decisión confirmada
+
+- Dos cuentas individuales: una para Alejandro y otra para Laura.
+- Método de acceso: correo electrónico y contraseña mediante Supabase Auth.
+- No exigir MFA / segundo factor para el uso habitual.
+- No utilizar cuentas de GitHub como credenciales de acceso a la aplicación: GitHub aloja el código; Supabase Auth autentica a los usuarios.
+- Ambos usuarios deben pertenecer al mismo hogar y consultar/registrar los mismos movimientos, obligaciones y pagos.
+- Mantener `created_by` para identificar quién creó cada registro.
+- Las políticas RLS deben autorizar únicamente a miembros del hogar autenticados. No confiar en que el rol authenticated por sí solo autoriza el acceso.
+- No habilitar acceso público ni importar datos reales hasta probar sesión, lectura, inserción, actualización y aislamiento de usuarios ajenos al hogar.
+
+### Estado técnico verificado
+- El HTML actualmente publicado en `main` guarda movimientos y gastos protegidos en `localStorage`; no está conectado a Supabase Auth ni sincroniza esos datos.
+- En Supabase existe el hogar de prueba con dos membresías registradas y tablas de movimientos, obligaciones y pagos.
+- La existencia de membresías no demuestra que ambos usuarios puedan iniciar sesión en la interfaz.
+- Próximo trabajo: integrar Supabase Auth en el cliente usando únicamente la clave publicable/anon, comprobar el hogar asociado a `auth.uid()`, implementar lectura y escritura autenticadas y sincronización; luego preparar la importación privada del Excel.
+- MFA no forma parte del requisito confirmado.
