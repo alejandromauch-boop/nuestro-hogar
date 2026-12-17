@@ -279,6 +279,7 @@ async function readCardStatement(file){
  if(!window.pdfjsLib)return alert('No se pudo cargar el lector PDF. Revisá la conexión e intentá nuevamente.');
  try{
   const bytes=await file.arrayBuffer(),hashBuffer=await crypto.subtle.digest('SHA-256',bytes),hash=[...new Uint8Array(hashBuffer)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
   const pdf=await pdfjsLib.getDocument({data:bytes}).promise;let text='';
   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
   if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/SALDO ACTUAL/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
