@@ -255,7 +255,7 @@ const cardOptions=[
 ];
 function cardReaderHTML(){
  const opts='<option value="">Elegí la tarjeta</option>'+cardOptions.map(([v,n])=>'<option value="'+v+'" '+(pendingCardDoc?.card_key===v?'selected':'')+'>'+n+'</option>').join('');
- let out=expenseReaderHTML()+'<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><div class="filePickerArea"><label for="cardPdf">Seleccionar archivo PDF</label><input id="cardPdf" name="cardPdf" type="file" accept=".pdf,application/pdf" aria-label="Seleccionar resumen PDF" onchange="handleCardFileChange(this)" oninput="handleCardFileChange(this)"></div><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
+ let out=expenseReaderHTML()+'<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><div class="filePickerArea"><input id="cardPdf" name="cardPdf" type="file" accept=".pdf,application/pdf" aria-label="Seleccionar resumen PDF" onchange="handleCardFileChange(this)" oninput="handleCardFileChange(this)"></div><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
  out+='<button class="muted" onclick="startManualCard()">Cargar resumen manualmente</button>';
  if(pendingCardDoc){
   const d=pendingCardDoc;
