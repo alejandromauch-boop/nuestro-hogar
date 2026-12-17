@@ -31,6 +31,12 @@ db.auth.onAuthStateChange((event,session)=>{
   }
 })
 
+function prepareWelcome(user){
+    const name=String(user.user_metadata?.first_name||user.user_metadata?.full_name||user.email?.split('@')[0]||'').toLowerCase();
+    welcomeName=name.includes('laura')||name.startsWith('lau')?'Lau':name.includes('alejandro')||name.startsWith('ale')?'Ale':'';
+    welcomePhrase=welcomePhrases[Math.floor(Math.random()*welcomePhrases.length)];
+
+}
 async function restore(){
   const access=$('access')
   const welcome=access.innerHTML
@@ -42,7 +48,8 @@ async function restore(){
       return
     }
     uid=session.user.id
-    await openHome()
+    prepareWelcome(session.user)
+    await openHome(true)
   }catch{
     access.innerHTML='<p>No se pudo comprobar la sesión. Revisá tu conexión.</p><button onclick="location.reload()">Reintentar</button><button class="muted" onclick="logout()">Cerrar sesión</button>'
   }
@@ -64,9 +71,7 @@ async function authenticate(e){
     const {user}=unwrap(await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}))
     $('password').value=''
     uid=user.id
-    const name=String(user.user_metadata?.first_name||user.user_metadata?.full_name||user.email?.split('@')[0]||'').toLowerCase();
-    welcomeName=name.includes('laura')||name.startsWith('lau')?'Lau':name.includes('alejandro')||name.startsWith('ale')?'Ale':'';
-    welcomePhrase=welcomePhrases[Math.floor(Math.random()*welcomePhrases.length)];
+    prepareWelcome(user)
     await openHome(true)
   }catch{
     $('error').textContent='No pudimos abrir el hogar. Revisá tu correo, contraseña y conexión.'
