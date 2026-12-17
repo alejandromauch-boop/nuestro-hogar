@@ -145,14 +145,14 @@ async function refresh(){
   const version=++generation
   const rows=[]
   for(;;){
-    const batch=unwrap(await db.from('movements').select('id,created_by,description,protected,amount,direction,category,occurred_on,revision')
+    const batch=unwrap(await db.from('movements').select('id,created_by,description,client,protected,amount,direction,category,occurred_on,revision')
       .eq('household_id',home).eq('currency','ARS').eq('archived',false)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(rows.length,rows.length+499))
     if(version!==generation) return
     rows.push(...batch)
     if(batch.length<500) break
   }
-  const moves=rows.map(r=>({id:r.id,protected:!!r.protected,
+  const moves=rows.map(r=>({id:r.id,client:r.client||'',protected:!!r.protected,
     label:r.description?.startsWith('Excel: ') ? r.description.split(' · ')[1] : '',
     revision:r.revision,person:author(r.created_by,r.description),
     amount:Number(r.amount),currency:'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
@@ -182,7 +182,7 @@ function record(e){
   e.preventDefault()
   kind=$('type').value
   if(!home||!uid)return;const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
-    protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,occurred_on:$('date').value}
+    protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,occurred_on:$('date').value,client:kind==='Ingreso'?($('client')?.value.trim()||null):null}
   if(!Number.isFinite(values.amount)||values.amount<=0||!values.category||!values.occurred_on)return;writeMove(values,edit,editingRevision)
 }
 function removeMove(id){
