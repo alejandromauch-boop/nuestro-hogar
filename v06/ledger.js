@@ -271,7 +271,7 @@ function cardKeyFromText(text){
  if(t.includes('mastercard')&&/ma[uú]ch\/alejandro|alejandro daniel/.test(t))return 'mastercard_galicia_ale';
  if(t.includes('visa')&&/laura|lau/.test(t))return 'visa_galicia_lau';
  if(t.includes('amex')&&/laura|lau/.test(t))return 'amex_galicia_lau';
- return 'visa_galicia_ale';
+ return '';
 }
 async function readCardStatement(file){
  if(!file)return;
