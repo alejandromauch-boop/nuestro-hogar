@@ -285,7 +285,7 @@ async function readCardStatement(file){
   if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/SALDO ACTUAL/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
   const saldo=text.match(/SALDO ACTUAL\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
   const prev=text.match(/SALDO ANTERIOR\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
-  const dueRaw=(text.match(/VENCIMIENTO\s+(\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\s+\d{2,4})/i)||[])[1];
+  const dueRaw=(text.match(/VENCIMIENTO[\\s\\S]{0,250}?(\\d{1,2}\\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\\s+\\d{2,4})/i)||[])[1];
   const closeRaw=(text.match(/CIERRE ACTUAL:\s*(\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\s+\d{2,4})/i)||[])[1];
   const nextCloseRaw=(text.match(/PROXIMO CIERRE\s+(\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\s+\d{2,4})/i)||[])[1];
   const nextDueRaw=(text.match(/PROXIMO VTO\.?\s+(\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\s+\d{2,4})/i)||[])[1];
