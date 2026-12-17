@@ -343,8 +343,14 @@ async function saveCardStatement(){
 }
 
 function expenseReaderHTML(){
- const key=documentTarget==='expensas_cochera'?'expensas_cochera':'expensas_departamento';
- return '<article class="documentCard"><h2>Liquidación de expensas</h2><label>Concepto<select id="expenseKey"><option value="expensas_departamento">Departamento</option><option value="expensas_cochera" '+(key==='expensas_cochera'?'selected':'')+'>Cochera</option></select></label><label>PDF<input type="file" accept=".pdf,application/pdf" onchange="readExpensePDF(this.files[0])"></label><p id="expenseStatus" role="status"></p><label>Mes de pago<input id="expensePeriod" type="month" value="'+selectedMonth+'"></label><label>Importe total<input id="expenseAmount" type="number" min="0" step="0.01"></label><label>Fondo de reserva<input id="expenseReserve" type="number" min="0" step="0.01"></label><label>Vencimiento<input id="expenseDue" type="date"></label><button onclick="saveExpenseInfo()">Confirmar liquidación</button><p class="sub">Revisá los datos antes de confirmar. El fondo de reserva se registra sin descontarlo automáticamente del alquiler.</p></article>';
+ const items=[['expensas_departamento','Departamento'],['expensas_cochera','Cochera']];
+ const loaded=items.map(([key,label])=>({key,label,doc:cardDocuments.find(d=>d.document_type==='expense_statement'&&d.card_key===key&&d.period_start===selectedMonth+'-01')}));
+ const missing=loaded.filter(x=>!x.doc);
+ const summary='<article class="documentCard"><h2>Liquidaciones de expensas</h2><p class="sub">'+esc(new Date(selectedMonth+'-01T12:00:00').toLocaleDateString('es-AR',{month:'long',year:'numeric'}))+' · '+(2-missing.length)+' de 2 cargadas</p>'+loaded.map(x=>'<div class="line"><strong>'+x.label+'</strong><span class="paymentStatus">'+(x.doc?'Cargada':'Pendiente de carga')+'</span></div>'+(x.doc?'<p class="sub">'+formatMoveAmount(Number(x.doc.amount),'ARS')+(x.doc.due_on?' · Vence '+esc(x.doc.due_on):'')+'</p>':'')).join('')+(missing.length?'':'<p class="sub">Las dos liquidaciones del mes ya fueron cargadas.</p>')+'</article>';
+ if(!missing.length)return summary;
+ const key=missing.some(x=>x.key===documentTarget)?documentTarget:missing[0].key;
+ const options=missing.map(x=>'<option value="'+x.key+'" '+(x.key===key?'selected':'')+'>'+x.label+'</option>').join('');
+ return summary+'<article class="documentCard"><h2>Cargar liquidación pendiente</h2><label>Concepto<select id="expenseKey">'+options+'</select></label><label>PDF<input type="file" accept=".pdf,application/pdf" onchange="readExpensePDF(this.files[0])"></label><p id="expenseStatus" role="status"></p><label>Mes de pago<input id="expensePeriod" type="month" value="'+selectedMonth+'"></label><label>Importe total<input id="expenseAmount" type="number" min="0" step="0.01"></label><label>Fondo de reserva<input id="expenseReserve" type="number" min="0" step="0.01"></label><label>Vencimiento<input id="expenseDue" type="date"></label><button onclick="saveExpenseInfo()">Confirmar liquidación</button><p class="sub">Revisá los datos antes de confirmar. El fondo de reserva se registra sin descontarlo automáticamente del alquiler.</p></article>';
 }
 let expenseHash=null;
 async function readExpensePDF(file){
