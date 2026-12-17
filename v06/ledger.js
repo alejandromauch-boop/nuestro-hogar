@@ -92,6 +92,7 @@ async function loadMonthlyObligations(){
  unwrap(await db.from('household_monthly_obligations').upsert(inserts,{onConflict:'template_id,month_start',ignoreDuplicates:true}));
  monthlyRows=unwrap(await db.from('household_monthly_obligations').select('*,template:household_recurring_templates!inner(id,name,category,currency,is_protected,is_card_debit,default_amount,display_order)').eq('household_id',home).eq('month_start',monthStart).order('created_at'));
 }
+function cleanCardName(name){return String(name||'').replace(/((?:Visa|Mastercard|Amex|American Express)\s+Galicia\s+(?:ALE|LAU))\s*\([^)]*\)/gi,'$1')}
 function docKeyForRow(x){return x.template.category==='Resúmenes de tarjetas'?cardOptions.find(([k,n])=>x.template.name.toLowerCase().startsWith(n.toLowerCase()))?.[0]:/^expensas departamento/i.test(x.template.name)?'expensas_departamento':/^expensas cochera/i.test(x.template.name)?'expensas_cochera':null}
 function docForRow(x){return cardDocuments.find(d=>d.card_key===docKeyForRow(x)&&d.period_start===x.month_start)}
 function openDocumentFor(id){const x=monthlyRows.find(r=>r.id===id);if(!x)return;documentTarget=docKeyForRow(x);pendingCardDoc=null;cardReadStatus='';go(2)}
@@ -106,7 +107,7 @@ function monthlyPaymentsHTML(){
  return '<button class="muted" onclick="paymentSelect(\'\')">‹ Todas las categorías</button>'+groups.filter((_,i)=>String(i)===paymentGroup).map(([title,test])=>{
  const rows=monthlyRows.filter(test);if(!rows.length)return '';
  return '<h2 class="paymentGroup">'+title+'</h2>'+rows.map(x=>{
- const t=x.template,monthName=new Date(x.month_start+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}),displayName=t.name+' '+monthName,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
+ const t=x.template,monthName=new Date(x.month_start+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}),displayName=cleanCardName(t.name)+' '+monthName,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
  const key=docKeyForRow(x),doc=key?docForRow(x):null;
  if(key&&!doc&&x.status!=='not_applicable')return '<article><div class="line"><strong>'+esc(displayName)+'</strong><button onclick="openDocumentFor(\''+x.id+'\')">Cargar info</button></div><p class="sub">Documento mensual pendiente'+(x.amount!=null?' · Importe previsto: '+formatMoveAmount(Number(x.amount),t.currency):'')+'</p>'+(x.paid_amount>0?'<small>Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+'</small>':'')+'</article>';
  const statementInfo=doc&&doc.document_type==='card_statement'?'<p class="sub">Saldo del resumen: '+formatMoveAmount(Number(doc.amount),'ARS')+(doc.amount_usd?' · '+formatMoveAmount(Number(doc.amount_usd),'USD'):'')+'</p>':'';
@@ -176,7 +177,7 @@ async function refresh(){
     if(batch.length<500) break
   }
   const moves=rows.map(r=>({id:r.id,client:r.client||'',protected:!!r.protected,
-    label:r.description?.startsWith('Excel: ') ? r.description.split(' · ')[1] : '',
+    label:r.description?.startsWith('Excel: ') ? cleanCardName(r.description.split(' · ')[1]) : '',
     revision:r.revision,person:author(r.created_by,r.description),
     amount:Number(r.amount),currency:'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
