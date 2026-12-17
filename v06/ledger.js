@@ -167,6 +167,7 @@ async function openHome(){
   }catch{persistent=false}
   await refresh()
   await ensureRecurringTemplates()
+  await loadMonthlyObligations()
   go(0)
   timer=setInterval(poll,8000)
   document.addEventListener('visibilitychange',poll)
@@ -205,7 +206,7 @@ async function poll(){
   if(document.hidden||busy||reading) return
   reading=true
   try{await refresh()}catch{statusMessage('Sin conexión o sesión vencida. Últimos datos disponibles.')}
-  finally{reading=false}
+  finally{if(page===3){try{await loadMonthlyObligations();if($('monthlyPayments'))$('monthlyPayments').innerHTML=monthlyPaymentsHTML()}catch{}}reading=false}
 }
 let editingRevision
 function startEdit(id){
