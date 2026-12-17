@@ -105,7 +105,7 @@ async function refresh(){
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
     data.moves=moves
     if($('paidList')) $('paidList').innerHTML=paidHTML()
-    if(page===1) $('history').innerHTML=historyHTML()
+    if(page===1&&$('history')) $('history').innerHTML=historyHTML()
     if(page===0||page===4) render()
   }
   statusMessage('Movimientos sincronizados')
@@ -127,9 +127,9 @@ function startEdit(id){
 function record(e){
   e.preventDefault()
   kind=$('type').value
-  const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
+  if(!home||!uid)return;const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
     protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,occurred_on:$('date').value}
-  writeMove(values,edit,editingRevision)
+  if(!Number.isFinite(values.amount)||values.amount<=0||!values.category||!values.occurred_on)return;writeMove(values,edit,editingRevision)
 }
 function removeMove(id){
   const item=data.moves.find(x=>x.id===id)
@@ -147,7 +147,7 @@ async function writeMove(values,id,revision){
     const result=unwrap(await request.select('id').maybeSingle())
     if(!result) alert('El movimiento cambió en otro dispositivo. Revisá el historial antes de volver a editar.')
     if($('paidList')) $('paidList').innerHTML=paidHTML()
-    if(page===1) go(1)
+    if(result && (page===1||page===6)){const target=page===6?0:1;await refresh();go(target)}
     statusMessage('Actualizando historial…')
   }catch{
     alert('No se pudo confirmar el cambio. Revisá el historial antes de repetirlo.')
