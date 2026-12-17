@@ -180,7 +180,7 @@ async function refresh(){
   const moves=rows.map(r=>({id:r.id,client:r.client||'',protected:!!r.protected,
     label:r.description?.startsWith('Excel: ') ? cleanCardName(r.description.split(' · ')[1]) : '',
     revision:r.revision,person:author(r.created_by,r.description),
-    amount:Number(r.amount),currency:'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
+    amount:Number(r.amount),currency:r.currency||'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
     data.moves=moves
     if($('paidList')) $('paidList').innerHTML=paidHTML()
@@ -208,7 +208,7 @@ function record(e){
   e.preventDefault()
   kind=$('type').value
   if(!home||!uid)return;const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
-    protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,occurred_on:$('date').value,client:kind==='Ingreso'?($('client')?.value.trim()||null):null}
+    protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,currency:kind==='Gasto'&&$('cat').value==='Débitos en tarjeta'?($('currency')?.value||'ARS'):'ARS',occurred_on:$('date').value,client:kind==='Ingreso'?($('client')?.value.trim()||null):null}
   if(!Number.isFinite(values.amount)||values.amount<=0||!values.category||!values.occurred_on)return;writeMove(values,edit,editingRevision)
 }
 function removeMove(id){
