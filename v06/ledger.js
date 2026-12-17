@@ -5,6 +5,9 @@ const db = supabase.createClient('https://jvwstyprppvqdddhknnr.supabase.co', 'sb
 let home, uid, timer, busy=false, generation=0, localKey, simKey, monthlyRows=[]
 const unwrap = ({data,error}) => { if(error) throw error; return data }
 const author = (id,source) => id==null ? (source?.startsWith('Excel: ') ? 'Excel' : 'Sin identificar') : id===uid ? 'Vos' : 'Otro integrante'
+let welcomeName='',welcomePhrase='',paymentGroup='';
+const welcomePhrases=['Cada pequeño paso de hoy nos acerca al futuro que queremos construir juntos.','Construir nuestro futuro empieza con las pequeñas decisiones de hoy.','Cada paso cuenta cuando tenemos un objetivo compartido.','Organizar nuestro presente es cuidar nuestro futuro.','Lo importante no es hacerlo perfecto, sino avanzar juntos.','Un día más para construir lo que soñamos.'];
+function paymentSelect(g){paymentGroup=g===''?'':String(g);render();scrollTo(0,0)}
 let leaving=false
 function leave(){
   try{localStorage.removeItem(sessionKey)}catch{}
@@ -61,7 +64,10 @@ async function authenticate(e){
     const {user}=unwrap(await db.auth.signInWithPassword({email:$('email').value.trim(),password:$('password').value}))
     $('password').value=''
     uid=user.id
-    await openHome()
+    const name=String(user.user_metadata?.first_name||user.user_metadata?.full_name||user.email?.split('@')[0]||'').toLowerCase();
+    welcomeName=name.includes('laura')||name.startsWith('lau')?'Lau':name.includes('alejandro')||name.startsWith('ale')?'Ale':'';
+    welcomePhrase=welcomePhrases[Math.floor(Math.random()*welcomePhrases.length)];
+    await openHome(true)
   }catch{
     $('error').textContent='No pudimos abrir el hogar. Revisá tu correo, contraseña y conexión.'
   }finally{button.disabled=false}
@@ -84,12 +90,14 @@ function monthlyPaymentsHTML(){
  const groups=[['Protegidos',x=>x.template.is_protected],['Servicios',x=>x.template.category==='Servicios'],['Débitos en tarjeta',x=>x.template.is_card_debit],['Impuestos y gastos fijos',x=>x.template.category==='Impuestos y gastos fijos'],['Resúmenes de tarjetas',x=>x.template.category==='Resúmenes de tarjetas']];
  const total=monthlyRows.filter(x=>x.status!=='not_applicable'&&x.template.currency==='ARS').reduce((a,x)=>a+Number(x.amount||0),0);
  const pending=monthlyRows.filter(x=>x.status==='pending').length;
- return '<article class="hero"><small>Compromisos previstos en pesos</small><div class="money">'+fmt(total)+'</div><small>'+pending+' pendientes de revisar o pagar</small></article>'+groups.map(([title,test])=>{
+ const sums=rows=>['ARS','USD'].map(c=>{const n=rows.filter(x=>x.status!=='not_applicable'&&x.template.currency===c).reduce((a,x)=>a+Number(x.amount||0),0);return c==='ARS'||n?formatMoveAmount(n,c):''}).filter(Boolean).join(' · ');
+ if(!paymentGroup)return '<article class="hero"><small>Compromisos previstos del mes</small><div class="money">'+esc(sums(monthlyRows))+'</div><small>'+pending+' pendientes de revisar o pagar</small></article><div class="historyGroups">'+groups.map(([title,test],i)=>{const rows=monthlyRows.filter(test);return '<button class="historyGroup" onclick="paymentSelect('+i+')"><span><strong>'+esc(title)+'</strong><small>'+rows.length+' compromisos · '+rows.filter(x=>x.status==='pending').length+' pendientes</small></span><span><strong>'+esc(sums(rows))+'</strong> ›</span></button>'}).join('')+'</div>';
+ return '<button class="muted" onclick="paymentSelect(\'\')">‹ Todas las categorías</button>'+groups.filter((_,i)=>String(i)===paymentGroup).map(([title,test])=>{
  const rows=monthlyRows.filter(test);if(!rows.length)return '';
  return '<h2 class="paymentGroup">'+title+'</h2>'+rows.map(x=>{
  const t=x.template,monthName=new Date(x.month_start+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}),displayName=t.name+' '+monthName,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
  const badge=x.status==='not_applicable'?'No aplica':x.status==='paid'?'Pagado':needs?'Actualizar importe':x.paid_amount>0?'Pago parcial':'Pendiente';
- return '<article><div class="paymentRow"><div><strong>'+esc(t.name)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+'</div></div><span class="paymentStatus">'+badge+'</span></div><div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" onchange="updateMonthlyAmount(\''+x.id+'\',this.value)"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions">'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'</div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
+ return '<article><div class="paymentRow"><div><strong>'+esc(displayName)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+'</div></div><span class="paymentStatus">'+badge+'</span></div><div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" onchange="updateMonthlyAmount(\''+x.id+'\',this.value)"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions">'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'</div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
  }).join('');
  }).join('')+'<p class="sub">Los importes se trasladan al mes siguiente. Si un servicio no corresponde, elegí “No aplica este mes”. Los débitos en tarjeta se registran como consumo; el pago del resumen no debe cargarse otra vez como gasto.</p>';
 }
@@ -119,7 +127,7 @@ async function registerRecurringPayment(id){
  }catch{alert('No se pudo registrar el pago. No se guardó parcialmente; revisá el estado antes de volver a intentarlo.')}
  finally{busy=false}
 }
-async function openHome(){
+async function openHome(greet=false){
   home=unwrap(await db.from('household_members').select('household_id').eq('user_id',uid).single()).household_id
   localKey='hogar-fixed-'+uid
   simKey='hogar-sim-'+uid
@@ -131,7 +139,7 @@ async function openHome(){
   await refresh()
   await ensureRecurringTemplates()
   await loadMonthlyObligations()
-  go(0)
+  go(greet?-2:0)
   timer=setInterval(poll,8000)
   document.addEventListener('visibilitychange',poll)
 }
