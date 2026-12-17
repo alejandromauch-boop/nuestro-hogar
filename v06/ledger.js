@@ -68,42 +68,8 @@ async function authenticate(e){
 }
 
 
-const recurringSeed=[
- {name:'Alquiler + cochera',category:'Gastos fijos',currency:'ARS',amount:868284.75,protected:true},
- {name:'Swiss Medical – Plan familiar',category:'Gastos fijos',currency:'ARS',amount:691418.17,protected:true},
- {name:'Helters (antes Maternal Karin)',category:'Gastos fijos',currency:'ARS',amount:730000,protected:true},
- {name:'Expensas departamento',category:'Gastos fijos',currency:'ARS',amount:203216.14},
- {name:'Expensas cochera',category:'Gastos fijos',currency:'ARS',amount:48727.08},
- {name:'Luz',category:'Gastos fijos',currency:'ARS',amount:null},
- {name:'ALSMI',category:'Gastos fijos',currency:'ARS',amount:null},
- {name:'Gas',category:'Gastos fijos',currency:'ARS',amount:null},
- {name:'Mantenimiento Galicia',category:'Gastos fijos',currency:'ARS',amount:75600},
- {name:'Contadora',category:'Gastos fijos',currency:'ARS',amount:80000},
- {name:'Pilates',category:'Gastos fijos',currency:'ARS',amount:55000},
- {name:'SAGVB',category:'Débitos en tarjeta',currency:'ARS',amount:184350,card:true},
- {name:'Movistar',category:'Débitos en tarjeta',currency:'ARS',amount:25912,card:true},
- {name:'SMG Cells',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Cuota Toyota',category:'Débitos en tarjeta',currency:'ARS',amount:563123.46,card:true},
- {name:'Seguro casa',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Seguro Polo – La Segunda',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Telecentro',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Peajes',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Netflix',category:'Débitos en tarjeta',currency:'ARS',amount:19999,card:true},
- {name:'YouTube',category:'Débitos en tarjeta',currency:'USD',amount:9.49,card:true},
- {name:'Spotify',category:'Débitos en tarjeta',currency:'ARS',amount:null,card:true},
- {name:'Rendair',category:'Débitos en tarjeta',currency:'USD',amount:19,card:true},
- {name:'ChatGPT',category:'Débitos en tarjeta',currency:'USD',amount:null,card:true},
- {name:'iCloud',category:'Débitos en tarjeta',currency:'USD',amount:null,card:true},
- {name:'Google One',category:'Débitos en tarjeta',currency:'USD',amount:1.99,card:true},
- {name:'Adobe',category:'Débitos en tarjeta',currency:'ARS',amount:17599.99,card:true}
-];
 function formatMoveAmount(amount,currency='ARS'){return new Intl.NumberFormat('es-AR',{style:'currency',currency:currency||'ARS',maximumFractionDigits:2}).format(amount)}
-async function ensureRecurringTemplates(){
- const existing=unwrap(await db.from('household_recurring_templates').select('id').eq('household_id',home).limit(1));
- if(existing.length)return;
- const rows=recurringSeed.map((x,i)=>({household_id:home,name:x.name,category:x.category,currency:x.currency,default_amount:x.amount,is_protected:!!x.protected,is_card_debit:!!x.card,active:true,start_month:'2027-01-01',display_order:i,created_by:uid}));
- unwrap(await db.from('household_recurring_templates').upsert(rows,{onConflict:'household_id,name',ignoreDuplicates:true}));
-}
+async function ensureRecurringTemplates(){}
 async function loadMonthlyObligations(){
  const monthStart=selectedMonth+'-01';
  let templates=unwrap(await db.from('household_recurring_templates').select('*').eq('household_id',home).eq('active',true).lte('start_month',monthStart).order('display_order'));
@@ -180,7 +146,7 @@ async function refresh(){
   const rows=[]
   for(;;){
     const batch=unwrap(await db.from('movements').select('id,created_by,description,protected,amount,direction,category,occurred_on,revision')
-      .eq('household_id',home).eq('archived',false)
+      .eq('household_id',home).eq('currency','ARS').eq('archived',false)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(rows.length,rows.length+499))
     if(version!==generation) return
     rows.push(...batch)
@@ -189,7 +155,7 @@ async function refresh(){
   const moves=rows.map(r=>({id:r.id,protected:!!r.protected,
     label:r.description?.startsWith('Excel: ') ? r.description.split(' · ')[1] : '',
     revision:r.revision,person:author(r.created_by,r.description),
-    amount:Number(r.amount),currency:r.currency||'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
+    amount:Number(r.amount),currency:'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
     data.moves=moves
     if($('paidList')) $('paidList').innerHTML=paidHTML()
