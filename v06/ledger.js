@@ -84,6 +84,7 @@ function formatMoveAmount(amount,currency='ARS'){return new Intl.NumberFormat('e
 async function ensureRecurringTemplates(){}
 async function loadMonthlyObligations(){
  const monthStart=selectedMonth+'-01';
+ await loadCardDocuments();
  let templates=unwrap(await db.from('household_recurring_templates').select('*').eq('household_id',home).eq('active',true).lte('start_month',monthStart).order('display_order'));
  templates=templates.filter(x=>!x.end_month||x.end_month>=monthStart);
  if(!templates.length){monthlyRows=[];return}
@@ -91,6 +92,10 @@ async function loadMonthlyObligations(){
  unwrap(await db.from('household_monthly_obligations').upsert(inserts,{onConflict:'template_id,month_start',ignoreDuplicates:true}));
  monthlyRows=unwrap(await db.from('household_monthly_obligations').select('*,template:household_recurring_templates!inner(id,name,category,currency,is_protected,is_card_debit,default_amount,display_order)').eq('household_id',home).eq('month_start',monthStart).order('created_at'));
 }
+function docKeyForRow(x){return x.template.category==='Resúmenes de tarjetas'?cardOptions.find(([k,n])=>x.template.name.toLowerCase().startsWith(n.toLowerCase()))?.[0]:/^expensas departamento/i.test(x.template.name)?'expensas_departamento':/^expensas cochera/i.test(x.template.name)?'expensas_cochera':null}
+function docForRow(x){return cardDocuments.find(d=>d.card_key===docKeyForRow(x)&&d.period_start===x.month_start)}
+function openDocumentFor(id){const x=monthlyRows.find(r=>r.id===id);if(!x)return;documentTarget=docKeyForRow(x);pendingCardDoc=null;cardReadStatus='';go(2)}
+let documentTarget=null;
 function monthlyPaymentsHTML(){
  if(!monthlyRows.length)return '<article>No hay compromisos recurrentes configurados para este mes.</article>';
  const groups=[['Protegidos',x=>x.template.is_protected],['Servicios',x=>x.template.category==='Servicios'],['Débitos en tarjeta',x=>x.template.is_card_debit],['Impuestos y gastos fijos',x=>x.template.category==='Impuestos y gastos fijos'],['Resúmenes de tarjetas',x=>x.template.category==='Resúmenes de tarjetas']];
@@ -102,6 +107,8 @@ function monthlyPaymentsHTML(){
  const rows=monthlyRows.filter(test);if(!rows.length)return '';
  return '<h2 class="paymentGroup">'+title+'</h2>'+rows.map(x=>{
  const t=x.template,monthName=new Date(x.month_start+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}),displayName=t.name+' '+monthName,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
+ const key=docKeyForRow(x),doc=key?docForRow(x):null;
+ if(key&&!doc&&x.status!=='not_applicable')return '<article><div class="line"><strong>'+esc(displayName)+'</strong><button onclick="openDocumentFor(\''+x.id+'\')">Cargar info</button></div><p class="sub">Documento mensual pendiente'+(x.amount!=null?' · Importe previsto: '+formatMoveAmount(Number(x.amount),t.currency):'')+'</p>'+(x.paid_amount>0?'<small>Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+'</small>':'')+'</article>';
  const badge=x.status==='not_applicable'?'No aplica':x.status==='paid'?'Pagado':needs?'Actualizar importe':x.paid_amount>0?'Pago parcial':'Pendiente';
  return '<article><div class="paymentRow"><div><strong>'+esc(displayName)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+(x.due_on?' · Vence '+new Date(x.due_on+'T12:00:00').toLocaleDateString('es-AR'):'')+'</div></div><span class="paymentStatus">'+badge+'</span></div><div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" onchange="updateMonthlyAmount(\''+x.id+'\',this.value)"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions">'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'</div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
  }).join('');
@@ -246,14 +253,14 @@ const cardOptions=[
  ['amex_galicia_lau','Amex Galicia LAU']
 ];
 function cardReaderHTML(){
- const opts=cardOptions.map(([v,n])=>'<option value="'+v+'" '+(pendingCardDoc?.card_key===v?'selected':'')+'>'+n+'</option>').join('');
- let out='<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><div class="filePickerArea"><label for="cardPdf">Seleccionar archivo PDF</label><input id="cardPdf" name="cardPdf" type="file" accept=".pdf,application/pdf" aria-label="Seleccionar resumen PDF" onchange="handleCardFileChange(this)" oninput="handleCardFileChange(this)"></div><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
+ const opts='<option value="">Elegí la tarjeta</option>'+cardOptions.map(([v,n])=>'<option value="'+v+'" '+(pendingCardDoc?.card_key===v?'selected':'')+'>'+n+'</option>').join('');
+ let out=expenseReaderHTML()+'<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><div class="filePickerArea"><label for="cardPdf">Seleccionar archivo PDF</label><input id="cardPdf" name="cardPdf" type="file" accept=".pdf,application/pdf" aria-label="Seleccionar resumen PDF" onchange="handleCardFileChange(this)" oninput="handleCardFileChange(this)"></div><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
  if(pendingCardDoc){
   const d=pendingCardDoc;
   out+='<div class="documentNotice">Revisá los datos detectados antes de confirmar. No se importarán consumos individuales.</div><label>Tarjeta identificada<select id="cardKey">'+opts+'</select></label><div class="documentGrid">'+fieldDoc('Período (AAAA-MM)','cardPeriod',d.period)+' '+fieldDoc('Cierre','cardClosing',d.closing)+' '+fieldDoc('Vencimiento','cardDue',d.due)+' '+fieldDoc('Saldo actual ARS','cardAmount',d.amount)+' '+fieldDoc('Saldo actual USD','cardAmountUsd',d.amountUsd)+' '+fieldDoc('Pago mínimo ARS','cardMinimum',d.minimum)+' '+fieldDoc('Pago mínimo USD','cardMinimumUsd',d.minimumUsd)+' '+fieldDoc('Saldo anterior ARS','cardPrevious',d.previous)+' '+fieldDoc('Saldo anterior USD','cardPreviousUsd',d.previousUsd)+' '+fieldDoc('Intereses de financiación ARS','cardInterest',d.interest)+' '+fieldDoc('Próximo cierre','cardNextClosing',d.nextClosing)+' '+fieldDoc('Próximo vencimiento','cardNextDue',d.nextDue)+'</div><button onclick="saveCardStatement()">Confirmar y actualizar tarjeta</button> <button class="muted" onclick="pendingCardDoc=null;render()">Cancelar</button><p class="sub">Documento: '+esc(d.filename)+'</p>';
  }
  out+='</article><h2>Resúmenes procesados</h2>';
- out+=cardDocuments.length?cardDocuments.map(d=>'<article><div class="line"><strong>'+esc(d.card_label||d.card_key||'Tarjeta')+'</strong><small>'+esc(d.period_start||'')+'</small></div><h2>'+formatMoveAmount(Number(d.amount||0),'ARS')+(d.amount_usd?' · USD '+Number(d.amount_usd).toLocaleString('es-AR'):'')+'</h2><small>Vencimiento: '+esc(d.due_on||'No informado')+' · Pago mínimo: '+formatMoveAmount(Number(d.minimum_payment||0),'ARS')+'</small><p class="sub">Intereses: '+formatMoveAmount(Number(d.interest_amount||0),'ARS')+' · Sin consumos importados.</p></article>').join(''):'<article>Todavía no hay resúmenes procesados.</article>';
+ out+=cardDocuments.some(d=>d.document_type==='card_statement')?cardDocuments.filter(d=>d.document_type==='card_statement').map(d=>'<article><div class="line"><strong>'+esc(d.card_label||d.card_key||'Tarjeta')+'</strong><small>'+esc(d.period_start||'')+'</small></div><h2>'+formatMoveAmount(Number(d.amount||0),'ARS')+(d.amount_usd?' · USD '+Number(d.amount_usd).toLocaleString('es-AR'):'')+'</h2><small>Vencimiento: '+esc(d.due_on||'No informado')+' · Pago mínimo: '+formatMoveAmount(Number(d.minimum_payment||0),'ARS')+'</small><p class="sub">Intereses: '+formatMoveAmount(Number(d.interest_amount||0),'ARS')+' · Sin consumos importados.</p></article>').join(''):'<article>Todavía no hay resúmenes procesados.</article>';
  return out;
 }
 function fieldDoc(label,id,value){return '<label>'+label+'<input id="'+id+'" value="'+esc(value??'')+'" placeholder="No detectado"></label>'}
@@ -285,7 +292,7 @@ async function readCardStatement(file){
   const bytes=await file.arrayBuffer();
   let hash='';try{const hashBuffer=await crypto.subtle.digest('SHA-256',bytes);hash=[...new Uint8Array(hashBuffer)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{hash=file.name+'-'+file.size+'-'+file.lastModified}
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  let pdf;try{pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise}catch(workerError){pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),disableWorker:true}).promise}let text='';
+  let pdf;try{pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(bytes)}).promise}catch(workerError){pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),disableWorker:true}).promise}let text='';
   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
   if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/SALDO ACTUAL/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
   const saldo=text.match(/SALDO ACTUAL\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
@@ -297,13 +304,13 @@ async function readCardStatement(file){
   const minimum=matchAmount(text,/PAGO MINIMO\s*\$?\s*([\d.]+,\d{2})/i);
   const interest=matchAmount(text,/INTERESES FINANCIACION\s*\$?\s*([\d.]+,\d{2})/i);
   const closing=dateParts(closeRaw),due=dateParts(dueRaw);
-  pendingCardDoc={filename:file.name,sha256:hash,card_key:cardKeyFromText(text),period:closing?closing.slice(0,7):due?due.slice(0,7):'',closing,due,amount:saldo?amountFromText(saldo[1]):null,amountUsd:saldo?amountFromText(saldo[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest,nextClosing:dateParts(nextCloseRaw),nextDue:dateParts(nextDueRaw),issuer:/GALICIA/i.test(text)?'Galicia':'No identificado'};
+  pendingCardDoc={filename:file.name,sha256:hash,card_key:cardOptions.some(x=>x[0]===documentTarget)?documentTarget:cardKeyFromText(text),period:closing?closing.slice(0,7):due?due.slice(0,7):'',closing,due,amount:saldo?amountFromText(saldo[1]):null,amountUsd:saldo?amountFromText(saldo[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest,nextClosing:dateParts(nextCloseRaw),nextDue:dateParts(nextDueRaw),issuer:/GALICIA/i.test(text)?'Galicia':'No identificado'};
   cardReadStatus='Lectura completada. Revisá los datos detectados.';render();
  }catch(e){console.error(e);cardReadStatus='No se pudo leer el PDF: '+(e?.message||'error desconocido')+'. Si es un PDF escaneado como imagen, esta versión todavía no puede extraer su texto.';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;}
 }
 async function loadCardDocuments(){
  if(!home)return;
- const {data,error}=await db.from('document_records').select('*').eq('household_id',home).eq('document_type','card_statement').order('created_at',{ascending:false}).limit(20);
+ const {data,error}=await db.from('document_records').select('*').eq('household_id',home).in('document_type',['card_statement','expense_statement']).order('created_at',{ascending:false}).limit(500);
  if(error)throw error;cardDocuments=data||[];
 }
 async function saveCardStatement(){
@@ -321,13 +328,28 @@ async function saveCardStatement(){
   const templates=unwrap(await db.from('household_recurring_templates').select('id,name').eq('household_id',home).eq('active',true).eq('category','Resúmenes de tarjetas'));
   const target=templates.find(t=>t.name.toLowerCase().startsWith(templateName.toLowerCase()));
   if(target){
-   unwrap(await db.from('household_recurring_templates').update({default_amount:amount}).eq('id',target.id).eq('household_id',home));
+
    const monthStart=period+'-01';
    const existing=unwrap(await db.from('household_monthly_obligations').select('id,paid_amount').eq('template_id',target.id).eq('month_start',monthStart).maybeSingle());
-   if(existing)unwrap(await db.from('household_monthly_obligations').update({amount,due_on:val('cardDue')}).eq('id',existing.id).eq('household_id',home));
-   else unwrap(await db.from('household_monthly_obligations').insert({household_id:home,template_id:target.id,month_start:monthStart,amount,paid_amount:0,status:'pending',due_on:val('cardDue'),created_by:uid}));
+   if(existing)unwrap(await db.from('household_monthly_obligations').update({due_on:val('cardDue')}).eq('id',existing.id).eq('household_id',home));
+   else unwrap(await db.from('household_monthly_obligations').insert({household_id:home,template_id:target.id,month_start:monthStart,amount:null,paid_amount:0,status:'pending',due_on:val('cardDue'),created_by:uid}));
   }
   pendingCardDoc=null;await loadCardDocuments();await loadMonthlyObligations();render();alert('Resumen guardado. Se actualizó la obligación del mes cuando se encontró la tarjeta correspondiente. No se importaron consumos.');
  }catch(e){console.error(e);alert('No se pudo guardar el resumen. Revisá la conexión y los datos antes de volver a intentarlo.')}
  finally{busy=false}
+}
+
+function expenseReaderHTML(){
+ const key=documentTarget==='expensas_cochera'?'expensas_cochera':'expensas_departamento';
+ return '<article class="documentCard"><h2>Liquidación de expensas</h2><label>Concepto<select id="expenseKey"><option value="expensas_departamento">Departamento</option><option value="expensas_cochera" '+(key==='expensas_cochera'?'selected':'')+'>Cochera</option></select></label><label>PDF<input type="file" accept=".pdf,application/pdf" onchange="readExpensePDF(this.files[0])"></label><p id="expenseStatus" role="status"></p><label>Mes de pago<input id="expensePeriod" type="month" value="'+selectedMonth+'"></label><label>Importe total<input id="expenseAmount" type="number" min="0" step="0.01"></label><label>Fondo de reserva<input id="expenseReserve" type="number" min="0" step="0.01"></label><label>Vencimiento<input id="expenseDue" type="date"></label><button onclick="saveExpenseInfo()">Confirmar liquidación</button><p class="sub">Revisá los datos antes de confirmar. El fondo de reserva se registra sin descontarlo automáticamente del alquiler.</p></article>';
+}
+let expenseHash=null;
+async function readExpensePDF(file){
+ if(!file)return;const status=$('expenseStatus');status.textContent='Leyendo PDF…';expenseHash=null;
+ try{const bytes=await file.arrayBuffer();expenseHash=[...new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))].map(x=>x.toString(16).padStart(2,'0')).join('');pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';const pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),isEvalSupported:false}).promise;let txt='';for(let i=1;i<=pdf.numPages;i++){const p=await pdf.getPage(i);txt+=(await p.getTextContent()).items.map(x=>x.str).join(' ')+' ';}await pdf.destroy();const m=txt.match(/Total\s+1[º°o]?\s*vto\.?\s*:?\s*(\d{1,2})\/(\d{1,2})\/(\d{4})\s*\$?\s*([\d.]+,\d{2})/i);if(m){$('expenseDue').value=m[3]+'-'+m[2].padStart(2,'0')+'-'+m[1].padStart(2,'0');$('expensePeriod').value=$('expenseDue').value.slice(0,7);$('expenseAmount').value=amountFromText(m[4]);}const reserve=matchAmount(txt,/Fondos?\s+de\s+Reserva\s*\$?\s*([\d.]+,\d{2})/i);if(reserve!==null)$('expenseReserve').value=reserve;status.textContent='Revisá y completá los campos detectados.';}catch(e){status.textContent='No se pudo leer el PDF. Podés completar los datos manualmente.';}
+}
+async function saveExpenseInfo(){
+ if(busy)return;const key=$('expenseKey').value,period=$('expensePeriod').value,raw=$('expenseAmount').value,amount=Number(raw),due=$('expenseDue').value||null,reserve=$('expenseReserve').value;
+ if(!period||!raw||!Number.isFinite(amount)||amount<0)return alert('Completá mes e importe.');
+ busy=true;try{const existing=cardDocuments.find(d=>d.card_key===key&&d.period_start===period+'-01');if(existing)return alert('Ya hay una liquidación para este concepto y mes.');const target=monthlyRows.find(x=>docKeyForRow(x)===key&&x.month_start===period+'-01');if(!target)return alert('Seleccioná primero el mes correspondiente en Pagos.');const label=key==='expensas_cochera'?'Expensas cochera':'Expensas departamento';unwrap(await db.from('document_records').insert({household_id:home,created_by:uid,sha256:expenseHash||crypto.randomUUID(),issuer:'Expensas',document_type:'expense_statement',period_start:period+'-01',due_on:due,amount,currency:'ARS',card_key:key,card_label:label,extracted_data:{reserve_fund:reserve===''?null:Number(reserve)}}));unwrap(await db.from('household_monthly_obligations').update({amount,due_on:due,status:Number(target.paid_amount)>=amount?'paid':'pending'}).eq('id',target.id).eq('household_id',home));expenseHash=null;await loadMonthlyObligations();go(3);}catch(e){alert('No se pudo completar la carga. Revisá si quedó guardado el documento antes de reintentar.');}finally{busy=false;}
 }
