@@ -118,11 +118,12 @@ function monthlyPaymentsHTML(){
 async function updateMonthlyAmount(id,value){
  const row=monthlyRows.find(x=>x.id===id);if(!row)return;
  const amount=value===''?null:Number(value);if(amount!==null&&(!Number.isFinite(amount)||amount<0))return alert('Ingresá un importe válido.');
+ if(busy)return;busy=true;
  try{
   unwrap(await db.from('household_monthly_obligations').update({amount}).eq('id',id).eq('household_id',home));
   unwrap(await db.from('household_recurring_templates').update({default_amount:amount}).eq('id',row.template_id).eq('household_id',home));
   await loadMonthlyObligations();render();
- }catch{alert('No se pudo actualizar el importe. Intentá nuevamente.')}
+ }catch{alert('No se pudo actualizar el importe. Intentá nuevamente.')}finally{busy=false}
 }
 async function setMonthlyStatus(id,status){
  try{unwrap(await db.from('household_monthly_obligations').update({status,updated_at:new Date().toISOString()}).eq('id',id).eq('household_id',home));await loadMonthlyObligations();render()}
@@ -187,11 +188,12 @@ async function refresh(){
   statusMessage('Movimientos sincronizados')
 }
 let reading=false
+function paymentEditing(){return !!document.activeElement?.closest('#monthlyPayments input, #monthlyPayments select, #monthlyPayments textarea')}
 async function poll(){
-  if(document.hidden||busy||reading) return
+  if(document.hidden||busy||reading||paymentEditing()) return
   reading=true
   try{await refresh()}catch{statusMessage('Sin conexión o sesión vencida. Últimos datos disponibles.')}
-  finally{if(page===3){try{await loadMonthlyObligations();if($('monthlyPayments'))$('monthlyPayments').innerHTML=monthlyPaymentsHTML()}catch{}}reading=false}
+  finally{if(page===3&&!busy&&!paymentEditing()){try{await loadMonthlyObligations();if(page===3&&!busy&&!paymentEditing()&&$('monthlyPayments'))$('monthlyPayments').innerHTML=monthlyPaymentsHTML()}catch{}}reading=false}
 }
 let editingRevision
 function startEdit(id){
