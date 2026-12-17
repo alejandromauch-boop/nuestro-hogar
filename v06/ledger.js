@@ -81,13 +81,13 @@ async function loadMonthlyObligations(){
 }
 function monthlyPaymentsHTML(){
  if(!monthlyRows.length)return '<article>No hay compromisos recurrentes configurados para este mes.</article>';
- const groups=[['Gastos protegidos',x=>x.template.is_protected],['Gastos fijos',x=>!x.template.is_protected&&!x.template.is_card_debit],['Débitos en tarjeta',x=>x.template.is_card_debit]];
+ const groups=[['Protegidos',x=>x.template.is_protected],['Servicios',x=>x.template.category==='Servicios'],['Débitos en tarjeta',x=>x.template.is_card_debit],['Impuestos y gastos fijos',x=>x.template.category==='Impuestos y gastos fijos'],['Resúmenes de tarjetas',x=>x.template.category==='Resúmenes de tarjetas']];
  const total=monthlyRows.filter(x=>x.status!=='not_applicable'&&x.template.currency==='ARS').reduce((a,x)=>a+Number(x.amount||0),0);
  const pending=monthlyRows.filter(x=>x.status==='pending').length;
  return '<article class="hero"><small>Compromisos previstos en pesos</small><div class="money">'+fmt(total)+'</div><small>'+pending+' pendientes de revisar o pagar</small></article>'+groups.map(([title,test])=>{
  const rows=monthlyRows.filter(test);if(!rows.length)return '';
  return '<h2 class="paymentGroup">'+title+'</h2>'+rows.map(x=>{
- const t=x.template,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
+ const t=x.template,monthName=new Date(x.month_start+'T12:00:00').toLocaleDateString('es-AR',{month:'long'}),displayName=t.name+' '+monthName,remaining=Math.max(0,Number(x.amount||0)-Number(x.paid_amount||0)),needs=x.status==='pending'&&!(Number(x.amount)>0);
  const badge=x.status==='not_applicable'?'No aplica':x.status==='paid'?'Pagado':needs?'Actualizar importe':x.paid_amount>0?'Pago parcial':'Pendiente';
  return '<article><div class="paymentRow"><div><strong>'+esc(t.name)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+'</div></div><span class="paymentStatus">'+badge+'</span></div><div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" onchange="updateMonthlyAmount(\''+x.id+'\',this.value)"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions">'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'</div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
  }).join('');
