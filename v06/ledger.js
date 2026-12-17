@@ -130,18 +130,19 @@ async function setMonthlyStatus(id,status){
  try{unwrap(await db.from('household_monthly_obligations').update({status,updated_at:new Date().toISOString()}).eq('id',id).eq('household_id',home));await loadMonthlyObligations();render()}
  catch{alert('No se pudo actualizar el estado.')}
 }
-async function registerRecurringPayment(id){
+function registerRecurringPayment(id){
  if(busy)return;const row=monthlyRows.find(x=>x.id===id);if(!row)return;
  const left=Number(row.amount||0)-Number(row.paid_amount||0);if(left<=0)return;
- const raw=prompt('¿Cuánto pagaron?\\nSaldo pendiente: '+formatMoveAmount(left,row.template.currency),String(left));if(raw===null)return;
- const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<=0||amount>left)return alert('El importe debe ser mayor a cero y no superar el saldo pendiente.');
- busy=true;
- try{
-  const paidOn=new Date().toLocaleDateString('en-CA');
-  unwrap(await db.rpc('register_household_recurring_payment',{p_monthly_obligation_id:id,p_amount:amount,p_paid_on:paidOn}));
-  await refresh();await loadMonthlyObligations();render();
- }catch{alert('No se pudo registrar el pago. No se guardó parcialmente; revisá el estado antes de volver a intentarlo.')}
- finally{busy=false}
+ if(document.getElementById('paymentDateDialog'))return;
+ const now=new Date(),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+ const dialog=document.createElement('dialog');dialog.id='paymentDateDialog';dialog.className='documentCard';
+ dialog.innerHTML='<form id="paymentDateForm"><h2>Registrar pago</h2><p class="sub">'+esc(cleanCardName(row.template.name))+' · Saldo pendiente: '+esc(formatMoveAmount(left,row.template.currency))+'</p><label>Importe pagado<input id="paymentDateAmount" type="number" min="0.01" max="'+left+'" step="0.01" required value="'+left+'"></label><label>Fecha de pago<input id="paymentActualDate" type="date" required value="'+today+'"></label><div class="paymentActions"><button type="submit">Confirmar pago</button><button type="button" class="muted" id="cancelPaymentDate">Cancelar</button></div></form>';
+ document.body.appendChild(dialog);dialog.addEventListener('close',()=>dialog.remove(),{once:true});dialog.querySelector('#cancelPaymentDate').onclick=()=>{if(!busy)dialog.close()};dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault()});
+ dialog.querySelector('form').onsubmit=async e=>{e.preventDefault();if(busy)return;const amount=Number(dialog.querySelector('#paymentDateAmount').value),paidOn=dialog.querySelector('#paymentActualDate').value;if(!Number.isFinite(amount)||amount<=0||amount>left||!paidOn)return;
+ busy=true;const button=dialog.querySelector('[type=submit]');button.disabled=true;
+ try{unwrap(await db.rpc('register_household_recurring_payment',{p_monthly_obligation_id:id,p_amount:amount,p_paid_on:paidOn}));dialog.close();await refresh();await loadMonthlyObligations();render();}
+ catch{alert('No se pudo completar la operación. Revisá el estado del pago antes de reintentar.');button.disabled=false;}finally{busy=false}
+ };dialog.showModal();
 }
 async function openHome(greet=false){
   home=unwrap(await db.from('household_members').select('household_id').eq('user_id',uid).single()).household_id
@@ -191,7 +192,7 @@ async function refresh(){
 let reading=false
 function paymentEditing(){return !!document.activeElement?.closest('#monthlyPayments input, #monthlyPayments select, #monthlyPayments textarea')||!!document.querySelector('#monthlyPayments input[data-dirty="1"]')}
 async function poll(){
-  if(document.hidden||busy||reading||paymentEditing()) return
+  if(document.hidden||busy||reading||paymentEditing()||document.getElementById('paymentDateDialog')) return
   reading=true
   try{await refresh()}catch{statusMessage('Sin conexión o sesión vencida. Últimos datos disponibles.')}
   finally{if(page===3&&!busy&&!paymentEditing()){try{await loadMonthlyObligations();if(page===3&&!busy&&!paymentEditing()&&$('monthlyPayments'))$('monthlyPayments').innerHTML=monthlyPaymentsHTML()}catch{}}reading=false}
