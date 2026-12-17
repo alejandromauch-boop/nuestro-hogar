@@ -295,9 +295,19 @@ async function readCardStatement(file){
   const bytes=await file.arrayBuffer();
   let hash='';try{const hashBuffer=await crypto.subtle.digest('SHA-256',bytes);hash=[...new Uint8Array(hashBuffer)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{hash=file.name+'-'+file.size+'-'+file.lastModified}
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  let pdf;try{pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(bytes)}).promise}catch(workerError){pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),disableWorker:true}).promise}let text='';
+  let pdf;try{pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(bytes)}).promise}catch(workerError){pdf=await pdfjsLib.getDocument({isEvalSupported:false,data:new Uint8Array(bytes),disableWorker:true}).promise}let text='';
   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
-  if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/SALDO ACTUAL/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
+  if(/MASTERCARD/i.test(text.split('\n')[0])&&/TOTAL A PAGAR/i.test(text)){
+   const first=text.split('\n')[0],norm=first.replace(/\s+/g,' ');
+   const total=norm.match(/TOTAL A PAGAR\s*\$?\s*([\d.]+,\d{2})\s*(?:U\$S|\$)?\s*([\d.]+,\d{2})/i);
+   const prev=norm.match(/SALDO ANTERIOR\s*\$?\s*([\d.]+,\d{2})\s*(?:U\$S|\$)?\s*([\d.]+,\d{2})/i);
+   const cycle=norm.match(/(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})\s+(\d{1,2}-[A-Za-z]{3}-\d{2,4})/);
+   const dt=i=>cycle?dateParts(cycle[i].replace(/-/g,' ')):null;
+   const closing=dt(3),due=dt(4);
+   const minimum=matchAmount(norm,/PAGO MINIMO[\s\S]{0,220}?\$\s*([\d.]+,\d{2})/i);
+   pendingCardDoc={filename:file.name,sha256:hash,card_key:/MAUCH\s*,\s*ALEJANDRO/i.test(first)?'mastercard_galicia_ale':'',period:due?due.slice(0,7):selectedMonth,closing,due,amount:total?amountFromText(total[1]):null,amountUsd:total?amountFromText(total[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest:matchAmount(norm,/INTERESES DE FINANCIACION\s*\$?\s*([\d.]+,\d{2})/i),nextClosing:dt(5),nextDue:dt(6),issuer:'Galicia'};
+  }else{
+  if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/(SALDO ACTUAL|TOTAL A PAGAR)/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
   const saldo=text.match(/SALDO ACTUAL\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
   const prev=text.match(/SALDO ANTERIOR\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
   const dueRaw=(text.match(/VENCIMIENTO[\s\S]{0,250}?(\d{1,2}\s+[A-Za-zÁÉÍÓÚáéíóú]{3,}\s+\d{2,4})/i)||[])[1];
@@ -307,7 +317,8 @@ async function readCardStatement(file){
   const minimum=matchAmount(text,/PAGO MINIMO\s*\$?\s*([\d.]+,\d{2})/i);
   const interest=matchAmount(text,/INTERESES FINANCIACION\s*\$?\s*([\d.]+,\d{2})/i);
   const closing=dateParts(closeRaw),due=dateParts(dueRaw);
-  pendingCardDoc={filename:file.name,sha256:hash,card_key:cardOptions.some(x=>x[0]===documentTarget)?documentTarget:cardKeyFromText(text),period:closing?closing.slice(0,7):due?due.slice(0,7):'',closing,due,amount:saldo?amountFromText(saldo[1]):null,amountUsd:saldo?amountFromText(saldo[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest,nextClosing:dateParts(nextCloseRaw),nextDue:dateParts(nextDueRaw),issuer:/GALICIA/i.test(text)?'Galicia':'No identificado'};
+  pendingCardDoc={filename:file.name,sha256:hash,card_key:cardOptions.some(x=>x[0]===documentTarget)?documentTarget:cardKeyFromText(text),period:due?due.slice(0,7):closing?closing.slice(0,7):'',closing,due,amount:saldo?amountFromText(saldo[1]):null,amountUsd:saldo?amountFromText(saldo[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest,nextClosing:dateParts(nextCloseRaw),nextDue:dateParts(nextDueRaw),issuer:/GALICIA/i.test(text)?'Galicia':'No identificado'};
+  }
   cardReadStatus='Lectura completada. Revisá los datos detectados.';render();
  }catch(e){console.error(e);cardReadStatus='No se pudo leer el PDF: '+(e?.message||'error desconocido')+'. Si es un PDF escaneado como imagen, esta versión todavía no puede extraer su texto.';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;}
 }
