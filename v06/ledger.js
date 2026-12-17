@@ -102,7 +102,7 @@ async function ensureRecurringTemplates(){
  const existing=unwrap(await db.from('household_recurring_templates').select('id').eq('household_id',home).limit(1));
  if(existing.length)return;
  const rows=recurringSeed.map((x,i)=>({household_id:home,name:x.name,category:x.category,currency:x.currency,default_amount:x.amount,is_protected:!!x.protected,is_card_debit:!!x.card,active:true,start_month:'2027-01-01',display_order:i,created_by:uid}));
- unwrap(await db.from('household_recurring_templates').insert(rows));
+ unwrap(await db.from('household_recurring_templates').upsert(rows,{onConflict:'household_id,name',ignoreDuplicates:true}));
 }
 async function loadMonthlyObligations(){
  const monthStart=selectedMonth+'-01';
