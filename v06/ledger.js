@@ -247,7 +247,7 @@ const cardOptions=[
 ];
 function cardReaderHTML(){
  const opts=cardOptions.map(([v,n])=>'<option value="'+v+'" '+(pendingCardDoc?.card_key===v?'selected':'')+'>'+n+'</option>').join('');
- let out='<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><label>Resumen PDF<input id="cardPdf" type="file" accept="application/pdf,.pdf" onchange="readCardStatement(this.files[0])"></label><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
+ let out='<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><div class="filePickerArea"><label for="cardPdf">Seleccionar archivo PDF</label><input id="cardPdf" name="cardPdf" type="file" accept=".pdf,application/pdf" aria-label="Seleccionar resumen PDF" onchange="handleCardFileChange(this)" oninput="handleCardFileChange(this)"></div><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
  if(pendingCardDoc){
   const d=pendingCardDoc;
   out+='<div class="documentNotice">Revisá los datos detectados antes de confirmar. No se importarán consumos individuales.</div><label>Tarjeta identificada<select id="cardKey">'+opts+'</select></label><div class="documentGrid">'+fieldDoc('Período (AAAA-MM)','cardPeriod',d.period)+' '+fieldDoc('Cierre','cardClosing',d.closing)+' '+fieldDoc('Vencimiento','cardDue',d.due)+' '+fieldDoc('Saldo actual ARS','cardAmount',d.amount)+' '+fieldDoc('Saldo actual USD','cardAmountUsd',d.amountUsd)+' '+fieldDoc('Pago mínimo ARS','cardMinimum',d.minimum)+' '+fieldDoc('Pago mínimo USD','cardMinimumUsd',d.minimumUsd)+' '+fieldDoc('Saldo anterior ARS','cardPrevious',d.previous)+' '+fieldDoc('Saldo anterior USD','cardPreviousUsd',d.previousUsd)+' '+fieldDoc('Intereses de financiación ARS','cardInterest',d.interest)+' '+fieldDoc('Próximo cierre','cardNextClosing',d.nextClosing)+' '+fieldDoc('Próximo vencimiento','cardNextDue',d.nextDue)+'</div><button onclick="saveCardStatement()">Confirmar y actualizar tarjeta</button> <button class="muted" onclick="pendingCardDoc=null;render()">Cancelar</button><p class="sub">Documento: '+esc(d.filename)+'</p>';
@@ -273,6 +273,7 @@ function cardKeyFromText(text){
  if(t.includes('amex')&&/laura|lau/.test(t))return 'amex_galicia_lau';
  return '';
 }
+function handleCardFileChange(input){const file=input?.files?.[0];if(!file){cardReadStatus='No se recibió ningún archivo. Probá elegirlo desde la app Archivos del iPhone.';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;return;}readCardStatement(file)}
 async function readCardStatement(file){
  if(!file)return;
  cardReadStatus='Archivo seleccionado: '+file.name+'. Preparando lectura…';
