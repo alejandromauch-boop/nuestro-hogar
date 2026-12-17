@@ -6,7 +6,7 @@ let home, uid, timer, busy=false, generation=0, localKey, simKey, monthlyRows=[]
 const unwrap = ({data,error}) => { if(error) throw error; return data }
 const author = (id,source) => id==null ? (source?.startsWith('Excel: ') ? 'Excel' : 'Sin identificar') : id===uid ? 'Vos' : 'Otro integrante'
 let welcomeName='',welcomePhrase='',paymentGroup='';
-let pendingCardDoc=null,cardDocuments=[];
+let pendingCardDoc=null,cardDocuments=[],cardReadStatus='';
 const welcomePhrases=['Cada pequeño paso de hoy nos acerca al futuro que queremos construir juntos.','Construir nuestro futuro empieza con las pequeñas decisiones de hoy.','Cada paso cuenta cuando tenemos un objetivo compartido.','Organizar nuestro presente es cuidar nuestro futuro.','Lo importante no es hacerlo perfecto, sino avanzar juntos.','Un día más para construir lo que soñamos.'];
 function paymentSelect(g){paymentGroup=g===''?'':String(g);render();scrollTo(0,0)}
 let leaving=false
@@ -247,7 +247,7 @@ const cardOptions=[
 ];
 function cardReaderHTML(){
  const opts=cardOptions.map(([v,n])=>'<option value="'+v+'" '+(pendingCardDoc?.card_key===v?'selected':'')+'>'+n+'</option>').join('');
- let out='<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><label>Resumen PDF<input id="cardPdf" type="file" accept="application/pdf,.pdf" onchange="readCardStatement(this.files[0])"></label>';
+ let out='<article class="documentCard"><h2>Leer resumen de tarjeta</h2><p class="sub">Elegí un PDF. La lectura se realiza en el navegador; el archivo original no se guarda.</p><label>Resumen PDF<input id="cardPdf" type="file" accept="application/pdf,.pdf" onchange="readCardStatement(this.files[0])"></label><p id="cardReadStatus" class="sub" role="status">'+esc(cardReadStatus)+'</p>';
  if(pendingCardDoc){
   const d=pendingCardDoc;
   out+='<div class="documentNotice">Revisá los datos detectados antes de confirmar. No se importarán consumos individuales.</div><label>Tarjeta identificada<select id="cardKey">'+opts+'</select></label><div class="documentGrid">'+fieldDoc('Período (AAAA-MM)','cardPeriod',d.period)+' '+fieldDoc('Cierre','cardClosing',d.closing)+' '+fieldDoc('Vencimiento','cardDue',d.due)+' '+fieldDoc('Saldo actual ARS','cardAmount',d.amount)+' '+fieldDoc('Saldo actual USD','cardAmountUsd',d.amountUsd)+' '+fieldDoc('Pago mínimo ARS','cardMinimum',d.minimum)+' '+fieldDoc('Pago mínimo USD','cardMinimumUsd',d.minimumUsd)+' '+fieldDoc('Saldo anterior ARS','cardPrevious',d.previous)+' '+fieldDoc('Saldo anterior USD','cardPreviousUsd',d.previousUsd)+' '+fieldDoc('Intereses de financiación ARS','cardInterest',d.interest)+' '+fieldDoc('Próximo cierre','cardNextClosing',d.nextClosing)+' '+fieldDoc('Próximo vencimiento','cardNextDue',d.nextDue)+'</div><button onclick="saveCardStatement()">Confirmar y actualizar tarjeta</button> <button class="muted" onclick="pendingCardDoc=null;render()">Cancelar</button><p class="sub">Documento: '+esc(d.filename)+'</p>';
@@ -275,12 +275,16 @@ function cardKeyFromText(text){
 }
 async function readCardStatement(file){
  if(!file)return;
+ cardReadStatus='Archivo seleccionado: '+file.name+'. Preparando lectura…';
+ if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;
  if(file.type!=='application/pdf'&&!file.name.toLowerCase().endsWith('.pdf'))return alert('Seleccioná un archivo PDF.');
- if(!window.pdfjsLib)return alert('No se pudo cargar el lector PDF. Revisá la conexión e intentá nuevamente.');
+ if(!window.pdfjsLib){cardReadStatus='No se pudo cargar el motor PDF. Comprobá la conexión e intentá nuevamente.';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;return;}
  try{
-  const bytes=await file.arrayBuffer(),hashBuffer=await crypto.subtle.digest('SHA-256',bytes),hash=[...new Uint8Array(hashBuffer)].map(x=>x.toString(16).padStart(2,'0')).join('');
+  cardReadStatus='Leyendo el archivo PDF…';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;
+  const bytes=await file.arrayBuffer();
+  let hash='';try{const hashBuffer=await crypto.subtle.digest('SHA-256',bytes);hash=[...new Uint8Array(hashBuffer)].map(x=>x.toString(16).padStart(2,'0')).join('')}catch{hash=file.name+'-'+file.size+'-'+file.lastModified}
   pdfjsLib.GlobalWorkerOptions.workerSrc='https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-  const pdf=await pdfjsLib.getDocument({data:bytes}).promise;let text='';
+  let pdf;try{pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes)}).promise}catch(workerError){pdf=await pdfjsLib.getDocument({data:new Uint8Array(bytes),disableWorker:true}).promise}let text='';
   for(let i=1;i<=pdf.numPages;i++){const page=await pdf.getPage(i),content=await page.getTextContent();text+=content.items.map(x=>x.str).join(' ')+'\n'}
   if(!/VISA|MASTERCARD|AMEX|AMERICAN EXPRESS/i.test(text)||!/SALDO ACTUAL/i.test(text))throw new Error('El PDF no parece ser un resumen de tarjeta compatible.');
   const saldo=text.match(/SALDO ACTUAL\s*\$?\s*([\d.]+,\d{2})\s*U\$S\s*([\d.]+,\d{2})/i);
@@ -293,8 +297,8 @@ async function readCardStatement(file){
   const interest=matchAmount(text,/INTERESES FINANCIACION\s*\$?\s*([\d.]+,\d{2})/i);
   const closing=dateParts(closeRaw),due=dateParts(dueRaw);
   pendingCardDoc={filename:file.name,sha256:hash,card_key:cardKeyFromText(text),period:closing?closing.slice(0,7):due?due.slice(0,7):'',closing,due,amount:saldo?amountFromText(saldo[1]):null,amountUsd:saldo?amountFromText(saldo[2]):null,minimum,minimumUsd:null,previous:prev?amountFromText(prev[1]):null,previousUsd:prev?amountFromText(prev[2]):null,interest,nextClosing:dateParts(nextCloseRaw),nextDue:dateParts(nextDueRaw),issuer:/GALICIA/i.test(text)?'Galicia':'No identificado'};
-  render();
- }catch(e){console.error(e);alert('No pudimos leer este PDF. Probá con un resumen descargado directamente del banco.')}
+  cardReadStatus='Lectura completada. Revisá los datos detectados.';render();
+ }catch(e){console.error(e);cardReadStatus='No se pudo leer el PDF: '+(e?.message||'error desconocido')+'. Si es un PDF escaneado como imagen, esta versión todavía no puede extraer su texto.';if($('cardReadStatus'))$('cardReadStatus').textContent=cardReadStatus;}
 }
 async function loadCardDocuments(){
  if(!home)return;
