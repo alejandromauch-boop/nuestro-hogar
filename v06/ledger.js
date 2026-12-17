@@ -112,7 +112,7 @@ function monthlyPaymentsHTML(){
  if(key&&!doc&&x.status!=='not_applicable')return '<article><div class="line"><strong>'+esc(displayName)+'</strong><button onclick="openDocumentFor(\''+x.id+'\')">Cargar info</button></div><p class="sub">Documento mensual pendiente'+(x.amount!=null?' · Importe previsto: '+formatMoveAmount(Number(x.amount),t.currency):'')+'</p>'+(x.paid_amount>0?'<small>Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+'</small>':'')+'</article>';
  const statementInfo=doc&&doc.document_type==='card_statement'?'<p class="sub">Saldo del resumen: '+formatMoveAmount(Number(doc.amount),'ARS')+(doc.amount_usd?' · '+formatMoveAmount(Number(doc.amount_usd),'USD'):'')+'</p>':'';
  const badge=x.status==='not_applicable'?'No aplica':x.status==='paid'?'Pagado':needs?'Actualizar importe':x.paid_amount>0?'Pago parcial':'Pendiente';
- return '<article><div class="paymentRow"><div><strong>'+esc(displayName)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+(x.due_on?' · Vence '+new Date(x.due_on+'T12:00:00').toLocaleDateString('es-AR'):'')+'</div></div><span class="paymentStatus">'+badge+'</span></div>'+statementInfo+'<div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" id="monthlyAmount-'+x.id+'" oninput="this.dataset.dirty=1"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions"><button class="muted" onclick="updateMonthlyAmount(\''+x.id+'\',document.getElementById(\'monthlyAmount-'+x.id+'\').value)">Guardar importe</button>'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'</div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
+ return '<article><div class="paymentRow"><div><strong>'+esc(displayName)+'</strong><div class="paymentMeta">'+(t.currency==='USD'?'Importe en dólares':'Importe en pesos')+(t.is_protected?' · Protegido':'')+(x.due_on?' · Vence '+new Date(x.due_on+'T12:00:00').toLocaleDateString('es-AR'):'')+'</div></div><span class="paymentStatus">'+badge+'</span></div>'+statementInfo+'<div class="paymentRow"><div><label class="paymentMeta">Importe del mes<input type="number" min="0" step="0.01" placeholder="Actualizar importe" value="'+(x.amount??'')+'" id="monthlyAmount-'+x.id+'" oninput="this.dataset.dirty=1"></label></div><div class="paymentAmount">'+(x.status==='not_applicable'?'—':formatMoveAmount(Number(x.amount||0),t.currency))+'</div></div><div class="paymentActions"><button class="muted" onclick="updateMonthlyAmount(\''+x.id+'\',document.getElementById(\'monthlyAmount-'+x.id+'\').value)">Guardar importe</button>'+(x.status!=='not_applicable'&&x.status!=='paid'&&Number(x.amount)>Number(x.paid_amount)?'<button onclick="registerRecurringPayment(\''+x.id+'\')">Registrar pago</button>':'')+(x.status==='not_applicable'?'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'pending\')">Reactivar</button>':'<button class="muted" onclick="setMonthlyStatus(\''+x.id+'\',\'not_applicable\')">No aplica este mes</button>')+'<button class="muted" onclick="editPaidItem(\''+x.id+'\')">Editar registro</button></div>'+(x.paid_amount>0?'<div class="paymentMeta">Pagado: '+formatMoveAmount(Number(x.paid_amount),t.currency)+' · Restante: '+formatMoveAmount(remaining,t.currency)+'</div>':'')+'</article>';
  }).join('');
  }).join('')+'<p class="sub">Los importes se trasladan al mes siguiente. Si un servicio no corresponde, elegí “No aplica este mes”. Los débitos en tarjeta se registran como consumo; el pago del resumen no debe cargarse otra vez como gasto.</p>';
 }
@@ -170,15 +170,15 @@ async function refresh(){
   const version=++generation
   const rows=[]
   for(;;){
-    const batch=unwrap(await db.from('movements').select('id,created_by,description,client,protected,amount,direction,category,occurred_on,revision')
-      .eq('household_id',home).eq('currency','ARS').eq('archived',false)
+    const batch=unwrap(await db.from('movements').select('id,created_by,description,client,protected,amount,currency,direction,category,occurred_on,revision')
+      .eq('household_id',home).eq('archived',false)
       .order('created_at',{ascending:false}).order('id',{ascending:false}).range(rows.length,rows.length+499))
     if(version!==generation) return
     rows.push(...batch)
     if(batch.length<500) break
   }
   const moves=rows.map(r=>({id:r.id,client:r.client||'',protected:!!r.protected,
-    label:r.description?.startsWith('Excel: ') ? cleanCardName(r.description.split(' · ')[1]) : '',
+    label:r.description?.startsWith('Excel: ') ? cleanCardName(r.description.split(' · ')[1]) : (r.description||''),
     revision:r.revision,person:author(r.created_by,r.description),
     amount:Number(r.amount),currency:r.currency||'ARS',type:r.direction==='income'?'Ingreso':'Gasto',cat:r.category,date:r.occurred_on}))
   if(JSON.stringify(moves)!==JSON.stringify(data.moves)){
@@ -223,7 +223,7 @@ async function writeMove(values,id,revision){
   try{
     const table=db.from('movements')
     const request=id ? table.update(values).eq('id',id).eq('revision',revision).eq('archived',false)
-      : table.insert({...values,household_id:home,currency:'ARS'})
+      : table.insert({...values,household_id:home,currency:values.currency||'ARS'})
     const result=unwrap(await request.select('id').maybeSingle())
     if(!result) alert('El movimiento cambió en otro dispositivo. Revisá el historial antes de volver a editar.')
     if($('paidList')) $('paidList').innerHTML=paidHTML()
@@ -372,3 +372,15 @@ async function saveExpenseInfo(){
 }
 
 function startManualCard(){pendingCardDoc={filename:'Carga manual',sha256:crypto.randomUUID(),card_key:documentTarget,period:selectedMonth,issuer:'Galicia'};render()}
+
+async function editPaidItem(id){
+ const row=monthlyRows.find(x=>x.id===id);if(!row||busy)return;
+ await refresh();
+ const links=unwrap(await db.from('household_recurring_payments').select('movement_id').eq('monthly_obligation_id',id).eq('household_id',home));
+ const norm=v=>String(v||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
+ const candidates=data.moves.filter(m=>m.type==='Gasto'&&m.date.slice(0,7)===row.month_start.slice(0,7)&&norm(m.label)===norm(row.template.name));
+ const ids=links.map(l=>l.movement_id).filter(Boolean);
+ const matches=ids.length?data.moves.filter(m=>ids.includes(m.id)):candidates;
+ if(matches.length!==1){alert('No se encontró un único movimiento asociado. Revisá el historial para evitar modificar otro pago.');return;}
+ const m=matches[0];const d=document.createElement('dialog');d.id='paymentDateDialog';d.innerHTML='<form><h2>Editar registro</h2><p>'+esc(row.template.name)+'</p><label>Importe<input type="number" min="0.01" step="0.01" required value="'+m.amount+'"></label><label>Moneda<select><option value="ARS">ARS</option><option value="USD">USD</option></select></label><label>Fecha<input type="date" required value="'+m.date+'"></label><button>Guardar cambios</button><button type="button" class="muted">Cancelar</button></form>';document.body.appendChild(d);d.querySelector('select').value=m.currency;d.querySelector('[type=button]').onclick=()=>d.close();d.onclose=()=>d.remove();d.querySelector('form').onsubmit=async e=>{e.preventDefault();if(busy)return;const amount=Number(d.querySelector('[type=number]').value),currency=d.querySelector('select').value,occurred_on=d.querySelector('[type=date]').value;if(amount!==m.amount||occurred_on!==m.date){alert('La corrección sincronizada de importe y fecha aún no está disponible. Podés corregir únicamente la moneda del movimiento.');return;}if(currency!==m.currency&&confirm('¿Corregir la moneda de este movimiento?')){await writeMove({currency},m.id,m.revision);d.close();await loadMonthlyObligations();render();}};d.showModal();
+}
