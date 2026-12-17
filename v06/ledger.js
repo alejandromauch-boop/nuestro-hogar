@@ -143,17 +143,14 @@ async function setMonthlyStatus(id,status){
 async function registerRecurringPayment(id){
  if(busy)return;const row=monthlyRows.find(x=>x.id===id);if(!row)return;
  const left=Number(row.amount||0)-Number(row.paid_amount||0);if(left<=0)return;
- const raw=prompt('¿Cuánto pagaron?\nSaldo pendiente: '+formatMoveAmount(left,row.template.currency),String(left));if(raw===null)return;
+ const raw=prompt('¿Cuánto pagaron?\\nSaldo pendiente: '+formatMoveAmount(left,row.template.currency),String(left));if(raw===null)return;
  const amount=Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<=0||amount>left)return alert('El importe debe ser mayor a cero y no superar el saldo pendiente.');
  busy=true;
  try{
   const paidOn=new Date().toLocaleDateString('en-CA');
-  const movement=unwrap(await db.from('movements').insert({household_id:home,created_by:uid,direction:'expense',amount,currency:row.template.currency,occurred_on:paidOn,category:row.template.category,description:row.template.name,protected:row.template.is_protected}).select('id').single());
-  unwrap(await db.from('household_recurring_payments').insert({household_id:home,monthly_obligation_id:id,amount,paid_on:paidOn,movement_id:movement.id,created_by:uid}));
-  const paid=Number(row.paid_amount||0)+amount,status=paid>=Number(row.amount)?'paid':'pending';
-  unwrap(await db.from('household_monthly_obligations').update({paid_amount:paid,status,updated_at:new Date().toISOString()}).eq('id',id).eq('household_id',home));
+  unwrap(await db.rpc('register_household_recurring_payment',{p_monthly_obligation_id:id,p_amount:amount,p_paid_on:paidOn}));
   await refresh();await loadMonthlyObligations();render();
- }catch{alert('No se pudo completar el registro. Revisá Movimientos antes de volver a intentarlo para evitar duplicar el pago.')}
+ }catch{alert('No se pudo registrar el pago. No se guardó parcialmente; revisá el estado antes de volver a intentarlo.')}
  finally{busy=false}
 }
 async function openHome(){
