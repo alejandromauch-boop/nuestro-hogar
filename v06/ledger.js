@@ -216,6 +216,7 @@ function record(e){
   kind=$('type').value
   if(!home||!uid)return;const values={amount:Number($('amount').value),direction:kind==='Ingreso'?'income':'expense',
     protected:kind==='Gasto' && $('protected').checked,category:$('cat').value,currency:kind==='Gasto'&&$('cat').value==='Débitos en tarjeta'?($('currency')?.value||'ARS'):'ARS',occurred_on:$('date').value,client:kind==='Ingreso'?($('client')?.value.trim()||null):null}
+  if(kind==='Gasto'&&edit)delete values.client;
   if(kind==='Gasto'&&$('expenseDescription')&&!$('descriptionField').hidden){const existing=data.moves.find(x=>x.id===edit);const description=$('expenseDescription').value.trim();if(!existing||description!==(existing.label||''))values.description=description||null;}
   if(!Number.isFinite(values.amount)||values.amount<=0||!values.category||!values.occurred_on)return;writeMove(values,edit,editingRevision)
 }
@@ -237,8 +238,8 @@ async function writeMove(values,id,revision){
     if($('paidList')) $('paidList').innerHTML=paidHTML()
     if(result && (page===1||page===6)){const target=page===6?0:1;await refresh();go(target)}
     statusMessage('Actualizando historial…')
-  }catch{
-    alert('No se pudo confirmar el cambio. Revisá el historial antes de repetirlo.')
+  }catch(err){
+    alert('No se pudo confirmar el cambio: '+(err.message||'Revisá el historial antes de repetirlo.'))
   }finally{
     try{await refresh()}catch{statusMessage('Historial pendiente de actualización.')}
     busy=false
